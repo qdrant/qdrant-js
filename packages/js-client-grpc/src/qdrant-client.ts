@@ -13,6 +13,10 @@ export type QdrantClientParams = {
     checkCompatibility?: boolean;
     compression?: boolean | 'gzip';
     headers?: Record<string, string>;
+    /**
+     * Suppress the warning when using an API key over an unencrypted HTTP connection. Default: `false`
+     */
+    allowUnsecureConnection?: boolean;
 };
 
 export class QdrantClient {
@@ -35,6 +39,7 @@ export class QdrantClient {
         checkCompatibility = true,
         compression = true,
         headers,
+        allowUnsecureConnection = false,
     }: QdrantClientParams = {}) {
         this._https = https ?? typeof apiKey === 'string';
         this._scheme = this._https ? 'https' : 'http';
@@ -77,7 +82,7 @@ export class QdrantClient {
         }
 
         if (typeof apiKey === 'string') {
-            if (this._scheme === 'http') {
+            if (this._scheme === 'http' && !allowUnsecureConnection) {
                 console.warn('Api key is used with unsecure connection.');
             }
         }
