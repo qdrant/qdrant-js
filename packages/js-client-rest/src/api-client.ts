@@ -20,7 +20,7 @@ export function createApis(baseUrl: string, args: RestArgs): ClientApi {
 
 export type OpenApiClient = ReturnType<typeof createApis>;
 
-export function createClient(baseUrl: string, {headers, timeout, connections}: RestArgs): Client {
+export function createClient(baseUrl: string, {headers, timeout, connections, connect}: RestArgs): Client {
     const use: Middleware[] = [];
     use.push((url, init, next) => {
         const ctx = getContextHeaders();
@@ -76,7 +76,7 @@ export function createClient(baseUrl: string, {headers, timeout, connections}: R
             headers,
 
             dispatcher:
-                typeof process !== 'undefined' && process.versions?.node ? createDispatcher(connections) : undefined,
+                typeof process !== 'undefined' && process.versions?.node ? createDispatcher(connections, connect) : undefined,
         },
         use,
     });
