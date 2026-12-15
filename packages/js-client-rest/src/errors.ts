@@ -18,7 +18,7 @@ export class QdrantClientUnexpectedResponseError extends CustomError {
         const dataStr = response.data ? JSON.stringify(response.data, null, 2) : null;
         let shortContent = '';
         if (dataStr) {
-            shortContent = dataStr.length <= MAX_CONTENT ? dataStr : dataStr.slice(0, -4) + ' ...';
+            shortContent = dataStr.length <= MAX_CONTENT ? dataStr : dataStr.slice(0, MAX_CONTENT - 4) + ' ...';
         }
         const rawContentStr = `Raw response content:\n${shortContent}`;
 
