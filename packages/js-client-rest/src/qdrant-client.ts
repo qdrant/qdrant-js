@@ -8,6 +8,12 @@ const noResultError = (): never => {
     throw new Error('Result came uninitialized');
 };
 
+const ACCEPTED = 202;
+
+/** Result of an operation that the server only queued (`wait: false`): it answers 202 Accepted without a result. */
+const acceptedOrNoResultError = <T>(response: {status: number}, accepted: T): T =>
+    response.status === ACCEPTED ? accepted : noResultError();
+
 export type QdrantClientParams = {
     port?: number | null;
     apiKey?: string;
@@ -901,6 +907,7 @@ export class QdrantClient {
      *     - init_from: Use data stored in another collection to initialize this collection
      *     - sparse_vectors: Sparse vector data config
      *     - strict_mode_config: Strict mode configuration
+     *     - rescoring_strategy: How rescoring of quantized results with the original vectors is split across the segments of a shard (auto, by_segment, by_shard)
      *     - timeout:
      *         Wait for operation commit timeout in seconds.
      *         If timeout is reached, request will return with service error.
@@ -924,6 +931,7 @@ export class QdrantClient {
             payload,
             metadata,
             id_tracker,
+            rescoring_strategy,
         }: {timeout?: number} & Schemas['CreateCollection'],
     ): Promise<boolean> {
         const response = await this._openApiClient.createCollection({
@@ -944,6 +952,7 @@ export class QdrantClient {
             payload,
             metadata,
             id_tracker,
+            rescoring_strategy,
         });
 
         return response.data.result ?? noResultError();
@@ -983,6 +992,7 @@ export class QdrantClient {
      *     - initFrom: Use data stored in another collection to initialize this collection
      *     - sparse_vectors: Sparse vector data config
      *     - strict_mode_config: Strict mode configuration
+     *     - rescoring_strategy: How rescoring of quantized results with the original vectors is split across the segments of a shard (auto, by_segment, by_shard)
      *     - timeout:
      *         Wait for operation commit timeout in seconds.
      *         If timeout is reached, request will return with service error.
@@ -1006,6 +1016,7 @@ export class QdrantClient {
             payload,
             metadata,
             id_tracker,
+            rescoring_strategy,
         }: {timeout?: number} & Schemas['CreateCollection'],
     ): Promise<boolean> {
         const deleteResponse = await this._openApiClient.deleteCollection({
@@ -1035,6 +1046,7 @@ export class QdrantClient {
             payload,
             metadata,
             id_tracker,
+            rescoring_strategy,
         });
 
         return response.data.result ?? noResultError();
@@ -1125,6 +1137,8 @@ export class QdrantClient {
     /**
      * Create snapshot for a given collection
      * @param collection_name Name of the collection
+     * @param {object} args
+     *     - wait: Wait for the snapshot to be created (default). If false, return `null` right away.
      * @returns Snapshot description
      */
     async createSnapshot(
@@ -1143,7 +1157,7 @@ export class QdrantClient {
      */
     async deleteSnapshot(collection_name: string, snapshot_name: string, args?: {wait?: boolean}): Promise<boolean> {
         const response = await this._openApiClient.deleteSnapshot({collection_name, snapshot_name, ...args});
-        return response.data.result ?? noResultError();
+        return response.data.result ?? acceptedOrNoResultError(response, true);
     }
 
     /**
@@ -1157,11 +1171,13 @@ export class QdrantClient {
 
     /**
      * Create snapshot for a whole storage
+     * @param {object} args
+     *     - wait: Wait for the snapshot to be created (default). If false, return `null` right away.
      * @returns Snapshot description
      */
-    async createFullSnapshot(args?: {wait?: boolean}): Promise<Schemas['SnapshotDescription']> {
+    async createFullSnapshot(args?: {wait?: boolean}): Promise<Schemas['SnapshotDescription'] | null> {
         const response = await this._openApiClient.createFullSnapshot(args ?? {});
-        return response.data.result ?? noResultError();
+        return response.data.result ?? acceptedOrNoResultError(response, null);
     }
 
     /**
@@ -1171,7 +1187,7 @@ export class QdrantClient {
      */
     async deleteFullSnapshot(snapshot_name: string, args?: {wait?: boolean}): Promise<boolean> {
         const response = await this._openApiClient.deleteFullSnapshot({snapshot_name, ...args});
-        return response.data.result ?? noResultError();
+        return response.data.result ?? acceptedOrNoResultError(response, true);
     }
 
     /**
@@ -1259,7 +1275,7 @@ export class QdrantClient {
             wait,
             ...shard_snapshot_recover,
         });
-        return response.data.result ?? noResultError();
+        return response.data.result ?? acceptedOrNoResultError(response, true);
     }
 
     /**
@@ -1286,13 +1302,13 @@ export class QdrantClient {
         collection_name: string,
         shard_id: number,
         {wait = true}: {wait?: boolean},
-    ): Promise<Schemas['SnapshotDescription']> {
+    ): Promise<Schemas['SnapshotDescription'] | null> {
         const response = await this._openApiClient.createShardSnapshot({
             collection_name,
             shard_id,
             wait,
         });
-        return response.data.result ?? noResultError();
+        return response.data.result ?? acceptedOrNoResultError(response, null);
     }
 
     /**
@@ -1314,7 +1330,7 @@ export class QdrantClient {
             snapshot_name,
             wait,
         });
-        return response.data.result ?? noResultError();
+        return response.data.result ?? acceptedOrNoResultError(response, true);
     }
 
     /**
@@ -1451,6 +1467,32 @@ export class QdrantClient {
     }
 
     /**
+     * Get the shared indexing switch
+     * @description Whether new index builds may go to the shared indexing service. The switch is the same on every peer;
+     * `configured` tells whether the peer serving this request has a usable indexing service configured.
+     * @returns Shared indexing status
+     */
+    async getSharedIndexing(): Promise<Schemas['SharedIndexingStatus']> {
+        const response = await this._openApiClient.getSharedIndexing({});
+        return response.data.result ?? noResultError();
+    }
+
+    /**
+     * Enable or disable shared indexing
+     * @description Let new index builds go to the shared indexing service, or keep them local, on every peer of the cluster.
+     * The switch is propagated through consensus and persisted. The request fails if no indexing service is configured
+     * on the peer serving it. Index builds already running on the shared indexing service are not affected.
+     * @param {object} args
+     *     - enabled: Whether new index builds may go to the shared indexing service
+     *     - wait: Await for the switch to be applied cluster-wide
+     * @returns Operation result
+     */
+    async updateSharedIndexing({wait, ...settings}: {wait?: boolean} & Schemas['SetSharedIndexing']): Promise<boolean> {
+        const response = await this._openApiClient.updateSharedIndexing({wait, ...settings});
+        return response.data.result ?? noResultError();
+    }
+
+    /**
      * Returns information about the running Qdrant instance
      * @description Returns information about the running Qdrant instance like version and commit id
      * @returns Operation result
@@ -1495,6 +1537,7 @@ export class QdrantClient {
      *     - with_vector: Options for specifying which vectors to include into the response. Default is false.
      *     - with_payload: Options for specifying which payload to include or not. Default is false.
      *     - lookup_from: The location to use for IDs lookup, if not specified - use the current collection and the 'using' vector Note: the other collection vectors should have the same vector size as the 'using' vector in the current collection.
+     *     - with_prefetch_scores: If true, every returned point carries `prefetch`: the score it got in each prefetch, in request order (`null` if the point was not in that prefetch).
      * @returns Operation result
      */
     async query(
@@ -1514,6 +1557,7 @@ export class QdrantClient {
             with_vector,
             with_payload,
             lookup_from,
+            with_prefetch_scores,
         }: {consistency?: Schemas['ReadConsistency']} & {timeout?: number} & Schemas['QueryRequest'],
     ): Promise<Schemas['QueryResponse']> {
         const response = await this._openApiClient.queryPoints({
@@ -1532,6 +1576,7 @@ export class QdrantClient {
             with_vector,
             with_payload,
             lookup_from,
+            with_prefetch_scores,
         });
         return response.data.result ?? noResultError();
     }
@@ -1549,6 +1594,8 @@ export class QdrantClient {
      *             'all' - query all replicas, and return values present in all replicas
      *     - timeout: If set, overrides global timeout setting for this request. Unit is seconds.
      *     - searches: List of queries
+     *     - on_error: How to handle a query that fails: 'fail_batch' (default) fails the whole request,
+     *         'fail_query' reports the failure in that query's `error` and still returns the other results.
      * @returns Operation result
      */
     async queryBatch(
@@ -1557,6 +1604,7 @@ export class QdrantClient {
             consistency,
             timeout,
             searches,
+            on_error,
         }: {consistency?: Schemas['ReadConsistency']} & {timeout?: number} & Schemas['QueryRequestBatch'],
     ): Promise<Schemas['QueryResponse'][]> {
         const response = await this._openApiClient.queryBatchPoints({
@@ -1564,6 +1612,7 @@ export class QdrantClient {
             consistency,
             timeout,
             searches,
+            on_error,
         });
         return response.data.result ?? noResultError();
     }
@@ -1613,6 +1662,7 @@ export class QdrantClient {
             group_size,
             limit,
             with_lookup,
+            lookup_from,
         }: {consistency?: Schemas['ReadConsistency']} & {timeout?: number} & Schemas['QueryGroupsRequest'],
     ): Promise<Schemas['GroupsResult']> {
         const response = await this._openApiClient.queryPointsGroups({
@@ -1632,6 +1682,7 @@ export class QdrantClient {
             group_size,
             limit,
             with_lookup,
+            lookup_from,
         });
         return response.data.result ?? noResultError();
     }

@@ -130,6 +130,33 @@ export function createClientApi(client: Client) : ClientApi {
       .method('get')
       .create(),
     
+    /**
+         * Get shared indexing switch 
+         * @description Get whether new index builds may go to the shared indexing service. The switch is the same on every peer;
+         * `configured` tells whether the peer serving this request has a usable indexing service configured.
+         */
+    getSharedIndexing:
+      client
+      .path('/cluster/settings/shared_indexing')
+      .method('get')
+      .create(),
+    
+    /**
+         * Enable or disable shared indexing 
+         * @description Let new index builds go to the shared indexing service, or keep them local, on every peer of the cluster.
+         * The switch is propagated through consensus and persisted, so it survives restarts.
+         * Only the switch can be changed: the indexing service and its parameters come from the configuration,
+         * and the request fails if it is not configured on the peer serving it.
+         * Index builds already running on the shared indexing service are not affected.
+         */
+    updateSharedIndexing:
+      client
+      .path('/cluster/settings/shared_indexing')
+      .method('put')
+      .create({
+        wait: true,
+      }),
+    
     /** Tries to recover current peer Raft state. */
     recoverCurrentPeer:
       client
