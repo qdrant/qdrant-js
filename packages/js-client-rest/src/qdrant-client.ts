@@ -8,6 +8,12 @@ const noResultError = (): never => {
     throw new Error('Result came uninitialized');
 };
 
+const ACCEPTED = 202;
+
+/** Result of an operation that the server only queued (`wait: false`): it answers 202 Accepted without a result. */
+const acceptedOrNoResultError = <T>(response: {status: number}, accepted: T): T =>
+    response.status === ACCEPTED ? accepted : noResultError();
+
 export type QdrantClientParams = {
     port?: number | null;
     apiKey?: string;
@@ -1131,6 +1137,8 @@ export class QdrantClient {
     /**
      * Create snapshot for a given collection
      * @param collection_name Name of the collection
+     * @param {object} args
+     *     - wait: Wait for the snapshot to be created (default). If false, return `null` right away.
      * @returns Snapshot description
      */
     async createSnapshot(
@@ -1149,7 +1157,7 @@ export class QdrantClient {
      */
     async deleteSnapshot(collection_name: string, snapshot_name: string, args?: {wait?: boolean}): Promise<boolean> {
         const response = await this._openApiClient.deleteSnapshot({collection_name, snapshot_name, ...args});
-        return response.data.result ?? noResultError();
+        return response.data.result ?? acceptedOrNoResultError(response, true);
     }
 
     /**
@@ -1163,11 +1171,13 @@ export class QdrantClient {
 
     /**
      * Create snapshot for a whole storage
+     * @param {object} args
+     *     - wait: Wait for the snapshot to be created (default). If false, return `null` right away.
      * @returns Snapshot description
      */
-    async createFullSnapshot(args?: {wait?: boolean}): Promise<Schemas['SnapshotDescription']> {
+    async createFullSnapshot(args?: {wait?: boolean}): Promise<Schemas['SnapshotDescription'] | null> {
         const response = await this._openApiClient.createFullSnapshot(args ?? {});
-        return response.data.result ?? noResultError();
+        return response.data.result ?? acceptedOrNoResultError(response, null);
     }
 
     /**
@@ -1177,7 +1187,7 @@ export class QdrantClient {
      */
     async deleteFullSnapshot(snapshot_name: string, args?: {wait?: boolean}): Promise<boolean> {
         const response = await this._openApiClient.deleteFullSnapshot({snapshot_name, ...args});
-        return response.data.result ?? noResultError();
+        return response.data.result ?? acceptedOrNoResultError(response, true);
     }
 
     /**
@@ -1265,7 +1275,7 @@ export class QdrantClient {
             wait,
             ...shard_snapshot_recover,
         });
-        return response.data.result ?? noResultError();
+        return response.data.result ?? acceptedOrNoResultError(response, true);
     }
 
     /**
@@ -1292,13 +1302,13 @@ export class QdrantClient {
         collection_name: string,
         shard_id: number,
         {wait = true}: {wait?: boolean},
-    ): Promise<Schemas['SnapshotDescription']> {
+    ): Promise<Schemas['SnapshotDescription'] | null> {
         const response = await this._openApiClient.createShardSnapshot({
             collection_name,
             shard_id,
             wait,
         });
-        return response.data.result ?? noResultError();
+        return response.data.result ?? acceptedOrNoResultError(response, null);
     }
 
     /**
@@ -1320,7 +1330,7 @@ export class QdrantClient {
             snapshot_name,
             wait,
         });
-        return response.data.result ?? noResultError();
+        return response.data.result ?? acceptedOrNoResultError(response, true);
     }
 
     /**

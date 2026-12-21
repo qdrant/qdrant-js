@@ -637,11 +637,16 @@ describe('QdrantClient', () => {
         }
     });
 
-    test('snapshot create and delete without waiting', async () => {
+    test('snapshot create and delete with and without waiting', async () => {
         const snapshotName = (await client.createSnapshot(hybridCollectionName, {wait: true}))?.name ?? '';
         expect(snapshotName).not.toBe('');
         expect(await client.deleteSnapshot(hybridCollectionName, snapshotName, {wait: false})).toBe(true);
         expect(await client.createSnapshot(hybridCollectionName, {wait: false})).toBeNull();
+
+        const fullSnapshotName = (await client.createFullSnapshot({wait: true}))?.name ?? '';
+        expect(fullSnapshotName).not.toBe('');
+        expect(await client.deleteFullSnapshot(fullSnapshotName, {wait: false})).toBe(true);
+        expect(await client.createFullSnapshot({wait: false})).toBeNull();
     });
 
     test('shared indexing switch', async () => {

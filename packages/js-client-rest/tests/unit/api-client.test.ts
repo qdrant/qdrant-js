@@ -42,6 +42,19 @@ describe('apiClient', () => {
         );
     });
 
+    test('status 202', async () => {
+        global.fetch = vi.fn().mockResolvedValue(createFetchResponse(202));
+
+        const apis = createApis('http://my-domain.com', {
+            timeout: Infinity,
+            headers,
+        });
+
+        await expect(apis.createSnapshot({collection_name: 'my-collection', wait: false})).resolves.toMatchObject({
+            status: 202,
+        });
+    });
+
     test('status 400', async () => {
         global.fetch = vi.fn().mockResolvedValue(createFetchResponse(400));
 

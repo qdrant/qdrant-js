@@ -16,6 +16,9 @@
 - `HardwareUsage` fields are all optional, plus `remote_io_cached_read`, `remote_io_non_cached_read`, `updated_bytes`, `updated_indexed_bytes`
 - Added `getSharedIndexing` and `updateSharedIndexing` (`/cluster/settings/shared_indexing`)
 - `queryGroups` now forwards `lookup_from`, which it previously dropped
+- Snapshot methods called with `wait: false` no longer throw: the server answers 202 Accepted without a result, which the client rejected as an unexpected response.
+  `createSnapshot`, `createFullSnapshot` and `createShardSnapshot` return `null` in that case (the latter two are now typed `SnapshotDescription | null`), the delete and
+  shard recover methods return `true`
 
 ## v1.20.0
 
