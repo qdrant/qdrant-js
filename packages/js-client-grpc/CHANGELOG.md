@@ -9,6 +9,8 @@
   weighted `Dbsf` query, `QueryBatchPoints.on_error` and `BatchResult.error` (`QueryBatchError`), `wait` on snapshot create/delete requests
 - `HardwareUsage` fields are now `optional` upstream, so they are typed `bigint | undefined`; new `remoteIoCachedRead`, `remoteIoNonCachedRead`, `updatedBytes`, `updatedIndexedBytes`
 - `CreateSnapshotResponse.snapshotDescription` is unset when the snapshot is requested with `wait: false`
+- The package index re-exported a stale `common_pb` (left over from `common.proto`, renamed to `qdrant_common.proto` in 1.17), so the exported `Match` type and `MatchSchema` lacked
+  `substring`, and `SliceCondition` was not exported at all. It now re-exports `qdrant_common_pb`, and the stale file is removed
 
 ## 1.20.0
 
