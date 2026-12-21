@@ -12,7 +12,6 @@
 - `queryBatch` forwards `on_error` (`fail_batch`/`fail_query`); with `fail_query` each `QueryResponse` may carry an `error` (`QueryBatchError`)
 - Weighted DBSF: `{dbsf: {weights}}` query
 - `max_sparse_dims` search param for approximate sparse search
-- Shard `history` in collection cluster info
 - `HardwareUsage` fields are all optional, plus `remote_io_cached_read`, `remote_io_non_cached_read`, `updated_bytes`, `updated_indexed_bytes`
 - Added `getSharedIndexing` and `updateSharedIndexing` (`/cluster/settings/shared_indexing`)
 - `queryGroups` now forwards `lookup_from`, which it previously dropped

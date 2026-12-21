@@ -1108,6 +1108,13 @@ export interface components {
      * @description How a search that rescores quantized results with the original vectors splits the rescoring work across the segments of a shard.
      * 
      * Transitional setting: it lets existing collections keep their search results while new collections use `by_shard`. It is expected to be deprecated in a future release.
+     * 
+     * * `auto` - Not chosen by the user: the strategy recommended by this Qdrant version, `by_shard`. Default for new collections. Not shown in collection info.
+     * 
+     * * `by_segment` - Each segment returns up to `limit` points, raised to `hnsw_ef`, and rescores `oversampling` times that many candidates. A shard with many segments reads many more original vectors than `oversampling * limit`. Collections created before this setting existed use it.
+     * 
+     * * `by_shard` - `oversampling` applies to the shard: each segment returns its probabilistic share of `limit` and rescores its probabilistic share of `oversampling * limit` candidates. A segment whose share turns out too small is searched again without sampling. 
+     * @enum {string}
      */
     RescoringStrategy: "auto" | "by_segment" | "by_shard";
     /** @description Display payload field type & index information */
@@ -2483,36 +2490,12 @@ export interface components {
        */
       points_count: number;
       state: components["schemas"]["ReplicaState"];
-      /** @description History of the replica's data, as generations of updates. Replicas that share a generation have the same data up to where it ends on either of them, so they can be synced with partial snapshots. */
-      history?: components["schemas"]["ShardHistory"] | (Record<string, unknown> | null);
     };
     /**
      * @description State of the single shard within a replica set. 
      * @enum {string}
      */
     ReplicaState: "Active" | "Dead" | "Partial" | "Initializing" | "Listener" | "PartialSnapshot" | "Recovery" | "Resharding" | "ReshardingScaleDown" | "ActiveRead" | "ManualRecovery";
-    /** @description Generations of a shard, with the version they were judged against. Both are needed to tell how much history two replicas share. */
-    ShardHistory: {
-      /**
-       * Format: uint64 
-       * @description Highest segment version of the shard
-       */
-      version: number;
-      /** @description Generations of the shard, oldest first, without an empty last generation. Each covers the versions above its start, up to the start of the next one, or up to `version` for the last. */
-      generations: (components["schemas"]["Generation"])[];
-    };
-    Generation: {
-      /**
-       * Format: uuid 
-       * @description Random id of the generation
-       */
-      id: string;
-      /**
-       * Format: uint64 
-       * @description Version the generation starts at. It covers the versions above it.
-       */
-      start: number;
-    };
     RemoteShardInfo: {
       /**
        * Format: uint32 
@@ -3159,6 +3142,28 @@ export interface components {
        * @description Number of points that are deferred (i.e hidden from search as they're not yet optimized).
        */
       deferred_points?: number | null;
+    };
+    /** @description Generations of a shard, with the version they were judged against. Both are needed to tell how much history two replicas share. */
+    ShardHistory: {
+      /**
+       * Format: uint64 
+       * @description Highest segment version of the shard
+       */
+      version: number;
+      /** @description Generations of the shard, oldest first, without an empty last generation. Each covers the versions above its start, up to the start of the next one, or up to `version` for the last. */
+      generations: (components["schemas"]["ShardGeneration"])[];
+    };
+    ShardGeneration: {
+      /**
+       * Format: uuid 
+       * @description Random id of the generation
+       */
+      id: string;
+      /**
+       * Format: uint64 
+       * @description Version the generation starts at. It covers the versions above it.
+       */
+      start: number;
     };
     RemoteShardTelemetry: {
       /** Format: uint32 */

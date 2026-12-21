@@ -731,15 +731,6 @@ describe('QdrantClient', () => {
 
             const pending = await client.api('snapshots').create({collectionName: hybridCollectionName, wait: false});
             expect(pending.snapshotDescription).toBeUndefined();
-        });
-
-        test('shard history in collection cluster info', async () => {
-            const {localShards} = await client.api('collections').collectionClusterInfo({
-                collectionName: hybridCollectionName,
-            });
-            expect(localShards.length).toBeGreaterThan(0);
-            // `history` is only reported in distributed mode.
-            localShards.forEach((shard) => shard.history?.generations.forEach((g) => expect(g.id).not.toBe('')));
 
             await client.api('collections').delete({collectionName: hybridCollectionName});
         });

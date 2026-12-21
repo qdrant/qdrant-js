@@ -623,20 +623,6 @@ describe('QdrantClient', () => {
         expect(results[1].error).toMatchObject({code: 'point_not_found', point_id: 1000});
     });
 
-    test('shard history in collection cluster info', async () => {
-        const info = await client.collectionClusterInfo(hybridCollectionName);
-        expect(info.local_shards.length).toBeGreaterThan(0);
-        // `history` is only reported in distributed mode.
-        for (const shard of info.local_shards) {
-            // openapi-typescript 6 widens nullable refs with `Record<string, unknown>`, hence the cast.
-            const history = shard.history as components['schemas']['ShardHistory'] | null | undefined;
-            if (history) {
-                expect(history.version).toEqual(expect.any(Number));
-                history.generations.forEach((generation) => expect(generation.id).toEqual(expect.any(String)));
-            }
-        }
-    });
-
     test('snapshot create and delete with and without waiting', async () => {
         const snapshotName = (await client.createSnapshot(hybridCollectionName, {wait: true}))?.name ?? '';
         expect(snapshotName).not.toBe('');
