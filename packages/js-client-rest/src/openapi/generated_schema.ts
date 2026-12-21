@@ -88,6 +88,23 @@ export interface paths {
      */
     get: operations["cluster_telemetry"];
   };
+  "/cluster/settings/shared_indexing": {
+    /**
+     * Get shared indexing switch 
+     * @description Get whether new index builds may go to the shared indexing service. The switch is the same on every peer;
+     * `configured` tells whether the peer serving this request has a usable indexing service configured.
+     */
+    get: operations["get_shared_indexing"];
+    /**
+     * Enable or disable shared indexing 
+     * @description Let new index builds go to the shared indexing service, or keep them local, on every peer of the cluster.
+     * The switch is propagated through consensus and persisted, so it survives restarts.
+     * Only the switch can be changed: the indexing service and its parameters come from the configuration,
+     * and the request fails if it is not configured on the peer serving it.
+     * Index builds already running on the shared indexing service are not affected.
+     */
+    put: operations["update_shared_indexing"];
+  };
   "/cluster/recover": {
     /** Tries to recover current peer Raft state. */
     post: operations["recover_current_peer"];
@@ -545,6 +562,8 @@ export interface components {
       strict_mode_config?: components["schemas"]["StrictModeConfigOutput"] | (Record<string, unknown> | null);
       /** @description Arbitrary JSON metadata for the collection This can be used to store application-specific information such as creation time, migration data, inference model info, etc. */
       metadata?: components["schemas"]["Payload"] | (Record<string, unknown> | null);
+      /** @description How a search that rescores quantized results splits the rescoring across segments. Not shown if `auto`, the strategy recommended by this version (`by_shard`). */
+      rescoring_strategy?: components["schemas"]["RescoringStrategy"] | (Record<string, unknown> | null);
     };
     CollectionParams: {
       vectors?: components["schemas"]["VectorsConfig"];
@@ -647,7 +666,7 @@ export interface components {
       m?: number | null;
       /**
        * Format: uint 
-       * @description Number of neighbours to consider during the index building. Larger the value - more accurate the search, more time required to build the index.
+       * @description Number of neighbours to consider during the index building. Larger the value - more accurate the search, more time required to build the index. If unset, derived from `indexing_effort`: 64 for `low`, 100 for `medium`, 200 for `high`, 400 for `xhigh`.
        */
       ef_construct?: number | null;
       /**
@@ -674,6 +693,10 @@ export interface components {
       payload_m?: number | null;
       /** @description Store copies of original and quantized vectors within the HNSW index file. Default: false. Enabling this option will trade the search speed for disk usage by reducing amount of random seeks during the search. Requires quantized vectors to be enabled. Multi-vectors are not supported. */
       inline_storage?: boolean | null;
+      /** @description Algorithm that builds the graph. Default: `auto`. */
+      indexing_algorithm?: components["schemas"]["IndexingAlgorithm"] | (Record<string, unknown> | null);
+      /** @description How much work the graph build may spend on quality. Sets the parameters of graphs built by PiPNN, and the default `ef_construct` of graphs built by HNSW. Default: `medium`. */
+      indexing_effort?: components["schemas"]["IndexingEffort"] | (Record<string, unknown> | null);
     };
     /**
      * @description Memory placement of a component's data.
@@ -690,6 +713,22 @@ export interface components {
      * @enum {string}
      */
     Memory: "cold" | "cached" | "pinned";
+    /**
+     * @description Algorithm that builds the HNSW graph. Searches work the same way on graphs built by any of them.
+     * 
+     * * `auto` - Pick per segment: PiPNN for the main graph of large segments with vectors it supports, HNSW otherwise. Default.
+     * 
+     * * `hnsw` - Insert the points one by one into the graph. `ef_construct` controls the quality. 
+     * @enum {string}
+     */
+    IndexingAlgorithm: "auto" | "hnsw";
+    /**
+     * @description How much work the graph build may spend on quality. Higher efforts take longer to build and give more accurate searches.
+     * 
+     * Sets the parameters of graphs built by PiPNN, and the default `ef_construct` of graphs built by HNSW. An `ef_construct` set explicitly takes precedence. 
+     * @enum {string}
+     */
+    IndexingEffort: "low" | "medium" | "high" | "xhigh";
     QuantizationConfig: components["schemas"]["ScalarQuantization"] | components["schemas"]["ProductQuantization"] | components["schemas"]["BinaryQuantization"] | components["schemas"]["TurboQuantization"];
     ScalarQuantization: {
       scalar: components["schemas"]["ScalarQuantizationConfig"];
@@ -823,9 +862,9 @@ export interface components {
       m: number;
       /**
        * Format: uint 
-       * @description Number of neighbours to consider during the index building. Larger the value - more accurate the search, more time required to build index.
+       * @description Number of neighbours to consider during the index building. Larger the value - more accurate the search, more time required to build index. If unset, derived from `indexing_effort`: 64 for `low`, 100 for `medium`, 200 for `high`, 400 for `xhigh`.
        */
-      ef_construct: number;
+      ef_construct?: number | null;
       /**
        * Format: uint 
        * @description Minimal size threshold (in KiloBytes) below which full-scan is preferred over HNSW search. This measures the total size of vectors being queried against. When the maximum estimated amount of points that a condition satisfies is smaller than `full_scan_threshold_kb`, the query planner will use full-scan search instead of HNSW index traversal for better performance. Note: 1Kb = 1 vector of size 256
@@ -851,6 +890,10 @@ export interface components {
       payload_m?: number | null;
       /** @description Store copies of original and quantized vectors within the HNSW index file. Default: false. Enabling this option will trade the search speed for disk usage by reducing amount of random seeks during the search. Requires quantized vectors to be enabled. Multi-vectors are not supported. */
       inline_storage?: boolean | null;
+      /** @description Algorithm that builds the graph. Default: `auto`. */
+      indexing_algorithm?: components["schemas"]["IndexingAlgorithm"] | (Record<string, unknown> | null);
+      /** @description How much work the graph build may spend on quality. Sets the parameters of graphs built by PiPNN, and the default `ef_construct` of graphs built by HNSW. Default: `medium`. */
+      indexing_effort?: components["schemas"]["IndexingEffort"] | (Record<string, unknown> | null);
     };
     OptimizersConfig: {
       /**
@@ -957,6 +1000,8 @@ export interface components {
       unindexed_filtering_retrieve?: boolean | null;
       /** @description Allow usage of unindexed fields in filtered updates (e.g. delete by payload). */
       unindexed_filtering_update?: boolean | null;
+      /** @description Require filter-based reads (e.g. search, scroll, count, facet) to restrict results to tenants. Applies only when the collection has a payload index with `is_tenant: true`: the top-level `must` of the request filter must then contain a `match` (`value` or `any`) condition on one of the tenant keys. Reads by point id are not affected. */
+      require_tenant_filter?: boolean | null;
       /**
        * Format: uint 
        * @description Max HNSW value allowed in search parameters.
@@ -1059,6 +1104,12 @@ export interface components {
     Payload: {
       [key: string]: unknown;
     };
+    /**
+     * @description How a search that rescores quantized results with the original vectors splits the rescoring work across the segments of a shard.
+     * 
+     * Transitional setting: it lets existing collections keep their search results while new collections use `by_shard`. It is expected to be deprecated in a future release.
+     */
+    RescoringStrategy: "auto" | "by_segment" | "by_shard";
     /** @description Display payload field type & index information */
     PayloadIndexInfo: {
       data_type: components["schemas"]["PayloadSchemaType"];
@@ -1377,6 +1428,18 @@ export interface components {
       shard_key?: components["schemas"]["ShardKey"] | (Record<string, unknown> | null);
       /** @description Order-by value */
       order_value?: components["schemas"]["OrderValue"] | (Record<string, unknown> | null);
+      /** @description Results of the point in each prefetch of the request, returned if `with_prefetch_scores` is enabled. Element `i` belongs to the prefetch `i` of the request. `null` if the point did not come out of that prefetch. */
+      prefetch?: ((components["schemas"]["PrefetchResult"] | (Record<string, unknown> | null))[]) | null;
+    };
+    /** @description Result of a point in a single prefetch of a query */
+    PrefetchResult: {
+      /**
+       * Format: float 
+       * @description Score the point had in this prefetch, before it was rescored by the parent query. `null` if this prefetch does not produce a score (order by, sample, no query).
+       */
+      score?: number | null;
+      /** @description Results of the inner prefetches of this prefetch, in request order. Absent if this prefetch has no inner prefetches. `null` if the point did not come out of that inner prefetch. */
+      prefetch?: ((components["schemas"]["PrefetchResult"] | (Record<string, unknown> | null))[]) | null;
     };
     UpdateResult: {
       /**
@@ -1710,7 +1773,7 @@ export interface components {
       vectors?: components["schemas"]["VectorsConfig"];
       /**
        * Format: uint32 
-       * @description For auto sharding: Number of shards in collection. - Default is 1 for standalone, otherwise equal to the number of nodes - Minimum is 1
+       * @description For auto sharding: Number of shards in collection. - If not specified, selected automatically - Minimum is 1
        * 
        * For custom sharding: Number of shards in collection per shard group. - Default is 1, meaning that each shard key will be mapped to a single shard - Minimum is 1 
        * @default null
@@ -1751,6 +1814,8 @@ export interface components {
        * @default null
        */
       id_tracker?: components["schemas"]["IdTrackerParams"] | (Record<string, unknown> | null);
+      /** @description How a search that rescores quantized results splits the rescoring across segments. Default: `auto`, the strategy recommended by this version (`by_shard`). */
+      rescoring_strategy?: components["schemas"]["RescoringStrategy"] | (Record<string, unknown> | null);
       /** @description Custom params for HNSW index. If none - values from service configuration file are used. */
       hnsw_config?: components["schemas"]["HnswConfigDiff"] | (Record<string, unknown> | null);
       /** @description Custom params for WAL. If none - values from service configuration file are used. */
@@ -1871,6 +1936,8 @@ export interface components {
       unindexed_filtering_retrieve?: boolean | null;
       /** @description Allow usage of unindexed fields in filtered updates (e.g. delete by payload). */
       unindexed_filtering_update?: boolean | null;
+      /** @description Require filter-based reads (e.g. search, scroll, count, facet) to restrict results to tenants. Applies only when the collection has a payload index with `is_tenant: true`: the top-level `must` of the request filter must then contain a `match` (`value` or `any`) condition on one of the tenant keys. Reads by point id are not affected. */
+      require_tenant_filter?: boolean | null;
       /**
        * Format: uint 
        * @description Max HNSW ef value allowed in search parameters.
@@ -1986,6 +2053,8 @@ export interface components {
       strict_mode_config?: components["schemas"]["StrictModeConfig"] | (Record<string, unknown> | null);
       /** @description Metadata to update for the collection. If provided, this will merge with existing metadata. Individual keys can be removed by setting their value to `null`. */
       metadata?: components["schemas"]["Payload"] | (Record<string, unknown> | null);
+      /** @description How a search that rescores quantized results splits the rescoring across segments. Takes effect on the next search; nothing is rebuilt. `auto` returns to the strategy recommended by this version. If none - it is left unchanged. */
+      rescoring_strategy?: components["schemas"]["RescoringStrategy"] | (Record<string, unknown> | null);
     };
     /**
      * @description Vector update params for multiple vectors
@@ -2111,9 +2180,9 @@ export interface components {
     /** @description Vector Data Vectors can be described directly with values Or specified with source "objects" for inference */
     Vector: (number)[] | components["schemas"]["SparseVector"] | ((number)[])[] | components["schemas"]["Document"] | components["schemas"]["Image"] | components["schemas"]["InferenceObject"];
     /**
-     * @description WARN: Work-in-progress, unimplemented
+     * @description Text document to be embedded into a vector by the specified model.
      * 
-     * Text document for embedding. Requires inference infrastructure, unimplemented.
+     * The `qdrant/bm25` model is computed by Qdrant itself and works everywhere. Other models require Qdrant Cloud Inference.
      */
     Document: {
       /**
@@ -2126,7 +2195,7 @@ export interface components {
        * @example jinaai/jina-embeddings-v2-base-en
        */
       model: string;
-      /** @description Additional options for the model, will be passed to the inference service as-is. See model cards for available options. */
+      /** @description Additional options for the model. For the `qdrant/bm25` model, these are the BM25 parameters. For other models, they are passed to the inference service as-is; see model cards for available options. */
       options?: components["schemas"]["DocumentOptions"] | (Record<string, unknown> | null);
     };
     /** @description Option variants for text documents. Ether general-purpose options or BM25-specific options. BM25-specific will only take effect if the `qdrant/bm25` is specified as a model. */
@@ -2176,9 +2245,9 @@ export interface components {
       max_token_len?: number | null;
     };
     /**
-     * @description WARN: Work-in-progress, unimplemented
+     * @description Image to be embedded into a vector by the specified model.
      * 
-     * Image object for embedding. Requires inference infrastructure, unimplemented.
+     * Requires Qdrant Cloud Inference.
      */
     Image: {
       /**
@@ -2197,9 +2266,9 @@ export interface components {
       } | null;
     };
     /**
-     * @description WARN: Work-in-progress, unimplemented
+     * @description Custom object to be embedded into a vector by the specified model.
      * 
-     * Custom object for embedding. Requires inference infrastructure, unimplemented.
+     * Requires Qdrant Cloud Inference.
      */
     InferenceObject: {
       /** @description Arbitrary data, used as input for the embedding model. Used if the model requires more than one input or a custom input. */
@@ -2414,12 +2483,36 @@ export interface components {
        */
       points_count: number;
       state: components["schemas"]["ReplicaState"];
+      /** @description History of the replica's data, as generations of updates. Replicas that share a generation have the same data up to where it ends on either of them, so they can be synced with partial snapshots. */
+      history?: components["schemas"]["ShardHistory"] | (Record<string, unknown> | null);
     };
     /**
      * @description State of the single shard within a replica set. 
      * @enum {string}
      */
     ReplicaState: "Active" | "Dead" | "Partial" | "Initializing" | "Listener" | "PartialSnapshot" | "Recovery" | "Resharding" | "ReshardingScaleDown" | "ActiveRead" | "ManualRecovery";
+    /** @description Generations of a shard, with the version they were judged against. Both are needed to tell how much history two replicas share. */
+    ShardHistory: {
+      /**
+       * Format: uint64 
+       * @description Highest segment version of the shard
+       */
+      version: number;
+      /** @description Generations of the shard, oldest first, without an empty last generation. Each covers the versions above its start, up to the start of the next one, or up to `version` for the last. */
+      generations: (components["schemas"]["Generation"])[];
+    };
+    Generation: {
+      /**
+       * Format: uuid 
+       * @description Random id of the generation
+       */
+      id: string;
+      /**
+       * Format: uint64 
+       * @description Version the generation starts at. It covers the versions above it.
+       */
+      start: number;
+    };
     RemoteShardInfo: {
       /**
        * Format: uint32 
@@ -2606,11 +2699,6 @@ export interface components {
        */
       transfer_raw_payloads?: boolean;
       /**
-       * @description Persist proxy segment changes on disk. Prevents pinning the WAL while proxy segments are open. Replays the persisted changes on startup to guarantee data consistency. Required for serverless deployments where storage and compute is separated. 
-       * @default false
-       */
-      persist_proxy_segments?: boolean;
-      /**
        * @description When `hnsw_config.inline_storage` enabled, use the `GraphInline` vector storage (aka inline-storage without standalone vector storage) for new segments.
        * 
        * Existing `GraphInline` segments are always readable, regardless of this flag. 
@@ -2618,7 +2706,19 @@ export interface components {
        */
       combined_vector_storage?: boolean;
       /**
-       * @description Serverless-compatible deployment mode. Implies [`Self::write_segment_manifest`], [`Self::append_only_mutations`], [`Self::compact_bitmask`], [`Self::append_only_storages`], [`Self::compact_logstore_tracker`] and [`Self::persist_proxy_segments`].
+       * @description Record the version of every delete, in formats older readers cannot parse: versioned delete entries in appendable mappings logs, and a delete log next to the deleted mask of immutable segments, which takes their deletes in place of the mask. Followers use the versions to never apply the delete of a moved point before they see its new copy. Gates writing only: both formats are always read, and the deletes of an immutable segment are the union of its mask and its log. 
+       * @default false
+       */
+      versioned_deletes?: boolean;
+      /**
+       * @description Build the main HNSW graph of large segments with PiPNN instead of inserting point by point. When disabled, PiPNN is *never* used and graphs are built with HNSW, whatever the `indexing_algorithm` of the HNSW config. When enabled, the `auto` algorithm uses PiPNN where it applies: segments that are large enough, have no older graph to build from, and whose vectors support it. Only changes how graphs are built: the resulting graph has the same format either way.
+       * 
+       * Enabled by default. 
+       * @default true
+       */
+      pipnn_graph_building?: boolean;
+      /**
+       * @description Serverless-compatible deployment mode. Implies [`Self::write_segment_manifest`], [`Self::append_only_mutations`], [`Self::compact_bitmask`], [`Self::append_only_storages`], [`Self::compact_logstore_tracker`] and [`Self::versioned_deletes`].
        * 
        * Note that this will only be applied when passed into [`init_feature_flags`]. 
        * @default false
@@ -2724,6 +2824,7 @@ export interface components {
       uuid?: string | null;
       /** @description Arbitrary JSON metadata for the collection */
       metadata?: components["schemas"]["Payload"] | (Record<string, unknown> | null);
+      rescoring_strategy: components["schemas"]["RescoringStrategy"];
     };
     ReplicaSetTelemetry: {
       /** Format: uint32 */
@@ -2776,6 +2877,8 @@ export interface components {
       }) | null;
       /** @description Update queue status */
       update_queue?: components["schemas"]["ShardUpdateQueueInfo"] | (Record<string, unknown> | null);
+      /** @description History of the shard's data, as generations of updates. Replicas that share a generation have the same data up to where it ends on either of them, so they can be synced with partial snapshots. */
+      history?: components["schemas"]["ShardHistory"] | (Record<string, unknown> | null);
     };
     /**
      * @description Current state of the shard (supports same states as the collection)
@@ -3235,19 +3338,27 @@ export interface components {
     /** @description Usage of the hardware resources, spent to process the request */
     HardwareUsage: {
       /** Format: uint */
-      cpu: number;
+      cpu?: number | null;
       /** Format: uint */
-      payload_io_read: number;
+      payload_io_read?: number | null;
       /** Format: uint */
-      payload_io_write: number;
+      payload_io_write?: number | null;
       /** Format: uint */
-      payload_index_io_read: number;
+      payload_index_io_read?: number | null;
       /** Format: uint */
-      payload_index_io_write: number;
+      payload_index_io_write?: number | null;
       /** Format: uint */
-      vector_io_read: number;
+      vector_io_read?: number | null;
       /** Format: uint */
-      vector_io_write: number;
+      vector_io_write?: number | null;
+      /** Format: uint */
+      remote_io_cached_read?: number | null;
+      /** Format: uint */
+      remote_io_non_cached_read?: number | null;
+      /** Format: uint */
+      updated_bytes?: number | null;
+      /** Format: uint */
+      updated_indexed_bytes?: number | null;
     };
     /**
      * @description Live snapshot of the adaptive search routing.
@@ -3632,6 +3743,8 @@ export interface components {
        * @default null
        */
       lookup_from?: components["schemas"]["LookupLocation"] | (Record<string, unknown> | null);
+      /** @description Options for returning the score of each point in every prefetch of the request. Default is false. The scores are returned in the `prefetch` field of each point, in the same shape as the request's `prefetch`. */
+      with_prefetch_scores?: components["schemas"]["WithPrefetchScores"] | (Record<string, unknown> | null);
     };
     Prefetch: {
       /**
@@ -3665,7 +3778,7 @@ export interface components {
     };
     QueryInterface: components["schemas"]["VectorInput"] | components["schemas"]["Query"];
     VectorInput: (number)[] | components["schemas"]["SparseVector"] | ((number)[])[] | components["schemas"]["ExtendedPointId"] | components["schemas"]["Document"] | components["schemas"]["Image"] | components["schemas"]["InferenceObject"];
-    Query: components["schemas"]["NearestQuery"] | components["schemas"]["RecommendQuery"] | components["schemas"]["DiscoverQuery"] | components["schemas"]["ContextQuery"] | components["schemas"]["OrderByQuery"] | components["schemas"]["FusionQuery"] | components["schemas"]["RrfQuery"] | components["schemas"]["FormulaQuery"] | components["schemas"]["SampleQuery"] | components["schemas"]["RelevanceFeedbackQuery"] | components["schemas"]["TextQuery"];
+    Query: components["schemas"]["NearestQuery"] | components["schemas"]["RecommendQuery"] | components["schemas"]["DiscoverQuery"] | components["schemas"]["ContextQuery"] | components["schemas"]["OrderByQuery"] | components["schemas"]["FusionQuery"] | components["schemas"]["RrfQuery"] | components["schemas"]["DbsfQuery"] | components["schemas"]["FormulaQuery"] | components["schemas"]["SampleQuery"] | components["schemas"]["RelevanceFeedbackQuery"] | components["schemas"]["TextQuery"];
     NearestQuery: {
       nearest: components["schemas"]["VectorInput"];
       /** @description Perform MMR (Maximal Marginal Relevance) reranking after search, using the same vector in this query to calculate relevance. */
@@ -3757,6 +3870,14 @@ export interface components {
       /** @description Weights for each prefetch source. Higher weight gives more influence on the final ranking. If not specified, all prefetches are weighted equally. The number of weights should match the number of prefetches. */
       weights?: (number)[] | null;
     };
+    DbsfQuery: {
+      dbsf: components["schemas"]["Dbsf"];
+    };
+    /** @description Parameters for Distribution-Based Score Fusion */
+    Dbsf: {
+      /** @description Weights for each prefetch source. Normalized scores of each prefetch are multiplied by its weight before being summed. Higher weight gives more influence on the final ranking. If not specified, all prefetches are weighted equally. The number of weights should match the number of prefetches. Weights must be non-negative. */
+      weights?: (number)[] | null;
+    };
     FormulaQuery: {
       formula: components["schemas"]["Expression"];
       /** @default {} */
@@ -3770,7 +3891,7 @@ export interface components {
     };
     GeoDistanceParams: {
       origin: components["schemas"]["GeoPoint"];
-      /** @description Payload field with the destination geo point */
+      /** @description Payload field with the destination geo point. If the field holds several geo points, the distance to the nearest one is used */
       to: string;
     };
     DatetimeExpression: {
@@ -3921,7 +4042,7 @@ export interface components {
        */
       hnsw_ef?: number | null;
       /**
-       * @description Search without approximation. If set to true, search may run long but with exact results. 
+       * @description Search without approximation. If set to true, search may run long but with exact results. Cannot be used together with `max_sparse_dims`. 
        * @default false
        */
       exact?: boolean;
@@ -3936,6 +4057,11 @@ export interface components {
       acorn?: components["schemas"]["AcornSearchParams"] | (Record<string, unknown> | null);
       /** @description Which population IDF statistics are computed over. By default (or with explicit `"global"`) statistics are collection-wide. Only applicable to sparse vectors with the IDF modifier enabled, and to BM25 over a text index. */
       idf?: components["schemas"]["IdfParams"] | (Record<string, unknown> | null);
+      /**
+       * Format: uint 
+       * @description Only applicable to sparse vectors. Keep only the provided number of dimensions from the query. Dimensions are selected by largest absolute weight. This parameter enables approximate sparse search (Qdrant's default is exact): use with caution. Cannot be used together with `exact`.
+       */
+      max_sparse_dims?: number | null;
     };
     /** @description Additional parameters of the search */
     QuantizationSearchParams: {
@@ -4000,12 +4126,40 @@ export interface components {
       /** @description Specify in which shards to look for the points, if not specified - look in all shards */
       shard_key?: components["schemas"]["ShardKeySelector"] | (Record<string, unknown> | null);
     };
+    /** @description Options for returning the score of each point in every prefetch of the request. */
+    WithPrefetchScores: boolean;
     QueryRequestBatch: {
       searches: (components["schemas"]["QueryRequest"])[];
+      /** @description What to do if one of the queries in the batch fails. Default: `fail_batch` */
+      on_error?: components["schemas"]["BatchErrorMode"] | (Record<string, unknown> | null);
     };
+    /**
+     * @description Defines how an error in one of the queries of a batch affects the whole batch
+     * 
+     * * `fail_batch` - default, an error in any query fails the whole batch request * `fail_query` - an error caused by a query itself (e.g. a referenced point is not found) fails only that query. Its result is returned with empty `points` and the `error` field set, other queries are executed normally. Errors not related to a specific query (e.g. timeout, unavailable shards, strict mode) still fail the whole batch. 
+     * @enum {string}
+     */
+    BatchErrorMode: "fail_batch" | "fail_query";
     QueryResponse: {
       points: (components["schemas"]["ScoredPoint"])[];
+      /** @description Error of this query, if it failed. Only set in batch responses requested with `on_error: fail_query`. */
+      error?: components["schemas"]["QueryBatchError"] | (Record<string, unknown> | null);
     };
+    /** @description Error of a single query in a batch */
+    QueryBatchError: {
+      code: components["schemas"]["QueryBatchErrorCode"];
+      /** @description Human-readable description of the error */
+      message: string;
+      /** @description ID of the point which was not found, if `code` is `point_not_found` */
+      point_id?: components["schemas"]["ExtendedPointId"] | (Record<string, unknown> | null);
+    };
+    /**
+     * @description Category of an error of a single query in a batch
+     * 
+     * * `point_not_found` - a point referenced by the query (e.g. as a recommend example) does not exist * `not_found` - some other object referenced by the query does not exist * `bad_request` - the query is invalid * `other` - any other error 
+     * @enum {string}
+     */
+    QueryBatchErrorCode: "point_not_found" | "not_found" | "bad_request" | "other";
     QueryGroupsRequest: {
       shard_key?: components["schemas"]["ShardKeySelector"] | (Record<string, unknown> | null);
       /**
@@ -4319,6 +4473,8 @@ export interface components {
       shard_cleaning_status?: components["schemas"]["ShardCleanStatusTelemetry"] | (Record<string, unknown> | null);
       /** @description Partial snapshot telemetry */
       partial_snapshot?: components["schemas"]["PartialSnapshotTelemetry"] | (Record<string, unknown> | null);
+      /** @description History of the replica's data, as generations of updates. Replicas that share a generation have the same data up to where it ends on either of them, so they can be synced with partial snapshots. */
+      history?: components["schemas"]["ShardHistory"] | (Record<string, unknown> | null);
     };
     DistributedClusterTelemetry: {
       enabled: boolean;
@@ -4454,6 +4610,18 @@ export interface components {
        * @description Used space of this node's storage filesystem, as a percentage of its capacity.
        */
       disk_usage_percent?: number | null;
+    };
+    /** @description Body of `PUT /cluster/settings/shared_indexing`. Only the switch: the indexing service and its parameters are configured in the settings, and unknown fields are rejected rather than silently ignored. */
+    SetSharedIndexing: {
+      /** @description Let new index builds go to the shared indexing service, or keep them local. Builds already running on the service are not affected. */
+      enabled: boolean;
+    };
+    /** @description Response of `GET /cluster/settings/shared_indexing`. */
+    SharedIndexingStatus: {
+      /** @description Whether a shared indexing service is configured and usable on the peer serving the request. If not, the switch has no effect there. */
+      configured: boolean;
+      /** @description Whether new index builds on the peer serving the request go to the shared indexing service: the switch set through the API, or `indexing_service.enabled_by_default` until it is set. Always `false` if the service is not configured on this peer. */
+      enabled: boolean;
     };
   };
   responses: never;
@@ -4883,6 +5051,102 @@ export interface operations {
             /** @example ok */
             status?: string;
             result?: components["schemas"]["DistributedTelemetryData"];
+          };
+        };
+      };
+      /** @description error */
+      default: {
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description error */
+      "4XX": {
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * Get shared indexing switch 
+   * @description Get whether new index builds may go to the shared indexing service. The switch is the same on every peer;
+   * `configured` tells whether the peer serving this request has a usable indexing service configured.
+   */
+  get_shared_indexing: {
+    responses: {
+      /** @description successful operation */
+      200: {
+        content: {
+          "application/json": {
+            /** @default null */
+            usage?: components["schemas"]["Usage"] | (Record<string, unknown> | null);
+            /**
+             * Format: float 
+             * @description Time spent to process this request 
+             * @example 0.002
+             */
+            time?: number;
+            /** @example ok */
+            status?: string;
+            result?: components["schemas"]["SharedIndexingStatus"];
+          };
+        };
+      };
+      /** @description error */
+      default: {
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description error */
+      "4XX": {
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  /**
+   * Enable or disable shared indexing 
+   * @description Let new index builds go to the shared indexing service, or keep them local, on every peer of the cluster.
+   * The switch is propagated through consensus and persisted, so it survives restarts.
+   * Only the switch can be changed: the indexing service and its parameters come from the configuration,
+   * and the request fails if it is not configured on the peer serving it.
+   * Index builds already running on the shared indexing service are not affected.
+   */
+  update_shared_indexing: {
+    parameters: {
+      query?: {
+        /**
+         * @description If true, wait until the switch is confirmed by consensus on this peer.
+         * If false - the request returns as soon as the change is proposed.
+         */
+        wait?: boolean;
+      };
+    };
+    /** @description Shared indexing switch */
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["SetSharedIndexing"];
+      };
+    };
+    responses: {
+      /** @description successful operation */
+      200: {
+        content: {
+          "application/json": {
+            /** @default null */
+            usage?: components["schemas"]["Usage"] | (Record<string, unknown> | null);
+            /**
+             * Format: float 
+             * @description Time spent to process this request 
+             * @example 0.002
+             */
+            time?: number;
+            /** @example ok */
+            status?: string;
+            result?: boolean;
           };
         };
       };

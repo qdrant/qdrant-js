@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-non-null-assertion -- results of calls that just succeeded */
 import {test, describe, expect} from 'vitest';
 import {QdrantClient} from '../../src/qdrant-client.js';
 import {
@@ -16,8 +17,15 @@ import {
     Memory,
     TextScoringType,
     TokenizerType,
+    IndexingAlgorithm,
+    IndexingEffort,
+    RescoringStrategy,
+    BatchErrorMode,
+    QueryBatchErrorCode,
+    PrefetchQuerySchema,
+    Fusion,
 } from '../../src/index.js';
-import {create, toJson} from '@bufbuild/protobuf';
+import {create, toJson, MessageInitShape} from '@bufbuild/protobuf';
 
 describe('QdrantClient', () => {
     const semverRegEx =
@@ -584,5 +592,156 @@ describe('QdrantClient', () => {
         expect(result?.map((point) => point.id?.pointIdOptions.value)).toEqual([1n]);
 
         await client.api('collections').delete({collectionName: codeCollectionName});
+    });
+
+    describe('v1.21 API', () => {
+        const hybridCollectionName = 'test_collection_hybrid';
+        const id = (num: number) => ({pointIdOptions: {case: 'num' as const, value: BigInt(num)}});
+        const dense = (data: number[]) => ({variant: {case: 'dense' as const, value: {data}}});
+        const sparse = (indices: number[], values: number[]) => ({
+            variant: {case: 'sparse' as const, value: {indices, values}},
+        });
+        const prefetch: MessageInitShape<typeof PrefetchQuerySchema>[] = [
+            {query: {variant: {case: 'nearest', value: dense([0.2, 0.1, 0.9, 0.7])}}, using: 'dense', limit: 1n},
+            {query: {variant: {case: 'nearest', value: sparse([1, 2], [1.0, 1.0])}}, using: 'text', limit: 10n},
+        ];
+
+        test('create collection with indexing effort and rescoring strategy', async () => {
+            await client.api('collections').delete({collectionName: hybridCollectionName});
+            await client.api('collections').create({
+                collectionName: hybridCollectionName,
+                vectorsConfig: {
+                    config: {case: 'paramsMap', value: {map: {dense: {size: 4n, distance: Distance.Dot}}}},
+                },
+                sparseVectorsConfig: {map: {text: {}}},
+                hnswConfig: {
+                    indexingAlgorithm: IndexingAlgorithm.IndexingAlgorithmHnsw,
+                    indexingEffort: IndexingEffort.IndexingEffortLow,
+                },
+                rescoringStrategy: RescoringStrategy.RescoringByShard,
+            });
+            await client.api('collections').update({
+                collectionName: hybridCollectionName,
+                strictModeConfig: {enabled: true, requireTenantFilter: true},
+            });
+
+            const config = (await client.api('collections').get({collectionName: hybridCollectionName})).result?.config;
+            expect(config?.hnswConfig?.indexingEffort).toBe(IndexingEffort.IndexingEffortLow);
+            expect(config?.hnswConfig?.indexingAlgorithm).toBe(IndexingAlgorithm.IndexingAlgorithmHnsw);
+            expect(config?.rescoringStrategy).toBe(RescoringStrategy.RescoringByShard);
+            expect(config?.strictModeConfig?.requireTenantFilter).toBe(true);
+
+            await client.api('collections').update({
+                collectionName: hybridCollectionName,
+                strictModeConfig: {enabled: false},
+            });
+            await client.api('points').upsert({
+                collectionName: hybridCollectionName,
+                wait: true,
+                points: [
+                    [1, [0.05, 0.61, 0.76, 0.74], [1, 2], [1.0, 0.5]],
+                    [2, [0.19, 0.81, 0.75, 0.11], [2, 3], [0.3, 1.0]],
+                    [3, [0.36, 0.55, 0.47, 0.94], [7], [1.0]],
+                ].map(([num, data, indices, values]) => ({
+                    id: id(num as number),
+                    vectors: {
+                        vectorsOptions: {
+                            case: 'vectors',
+                            value: {
+                                vectors: {
+                                    dense: {vector: {case: 'dense', value: {data: data as number[]}}},
+                                    text: {
+                                        vector: {
+                                            case: 'sparse',
+                                            value: {indices: indices as number[], values: values as number[]},
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                })),
+            });
+        });
+
+        test('per-prefetch scores and weighted DBSF', async () => {
+            const {result} = await client.api('points').query({
+                collectionName: hybridCollectionName,
+                prefetch,
+                query: {variant: {case: 'fusion', value: Fusion.RRF}},
+                withPrefetchScores: {selectorOptions: {case: 'enable', value: true}},
+            });
+            expect(result.length).toBeGreaterThan(1);
+            result.forEach((point) => expect(point.prefetch).toHaveLength(2));
+            // kind unset means the point did not come out of that prefetch; the dense one keeps a single point.
+            expect(result.filter((point) => point.prefetch[0].kind.case === 'score')).toHaveLength(1);
+
+            const weighted = await client.api('points').query({
+                collectionName: hybridCollectionName,
+                prefetch: prefetch.map((p) => ({...p, limit: 10n})),
+                query: {variant: {case: 'dbsf', value: {weights: [0.0, 1.0]}}},
+            });
+            expect(
+                weighted.result.filter((point) => point.score > 0).map((point) => point.id?.pointIdOptions.value),
+            ).toEqual([1n, 2n]);
+        });
+
+        test('approximate sparse search with max_sparse_dims', async () => {
+            const {result} = await client.api('points').query({
+                collectionName: hybridCollectionName,
+                query: {variant: {case: 'nearest', value: sparse([1, 2, 3], [1.0, 0.1, 0.1])}},
+                using: 'text',
+                params: {maxSparseDims: 1n},
+            });
+            expect(result.map((point) => point.id?.pointIdOptions.value)).toEqual([1n]);
+        });
+
+        test('query batch with per-query errors', async () => {
+            const {result} = await client.api('points').queryBatch({
+                collectionName: hybridCollectionName,
+                queryPoints: [
+                    {
+                        collectionName: hybridCollectionName,
+                        query: {variant: {case: 'nearest', value: dense([0.2, 0.1, 0.9, 0.7])}},
+                        using: 'dense',
+                        limit: 2n,
+                    },
+                    {
+                        collectionName: hybridCollectionName,
+                        query: {
+                            variant: {case: 'recommend', value: {positive: [{variant: {case: 'id', value: id(1000)}}]}},
+                        },
+                        using: 'dense',
+                    },
+                ],
+                onError: BatchErrorMode.FailQuery,
+            });
+            expect(result).toHaveLength(2);
+            expect(result[0].result).toHaveLength(2);
+            expect(result[0].error).toBeUndefined();
+            expect(result[1].error?.code).toBe(QueryBatchErrorCode.PointNotFound);
+            expect(result[1].error?.pointId?.pointIdOptions.value).toBe(1000n);
+        });
+
+        test('snapshots without waiting', async () => {
+            const created = await client.api('snapshots').create({collectionName: hybridCollectionName, wait: true});
+            const snapshotName = created.snapshotDescription?.name ?? '';
+            expect(snapshotName).not.toBe('');
+            await client.api('snapshots').delete({collectionName: hybridCollectionName, snapshotName, wait: false});
+
+            const pending = await client.api('snapshots').create({collectionName: hybridCollectionName, wait: false});
+            expect(pending.snapshotDescription).toBeUndefined();
+        });
+
+        test('shard history in collection cluster info', async () => {
+            const {localShards} = await client.api('collections').collectionClusterInfo({
+                collectionName: hybridCollectionName,
+            });
+            expect(localShards.length).toBeGreaterThan(0);
+            // `history` is only reported in distributed mode.
+            localShards.forEach((shard) => shard.history?.generations.forEach((g) => expect(g.id).not.toBe('')));
+
+            await client.api('collections').delete({collectionName: hybridCollectionName});
+        });
     });
 });
