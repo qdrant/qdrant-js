@@ -4,6 +4,7 @@ import {RestArgs, Schemas} from './types.js';
 import {PACKAGE_VERSION, ClientVersion} from './client-version.js';
 import {ClientApi} from './openapi/generated_client_type.js';
 
+import {ConnectOptions} from './dispatcher.js';
 const noResultError = (): never => {
     throw new Error('Result came uninitialized');
 };
@@ -35,6 +36,10 @@ export type QdrantClientParams = {
      * to open simultaneously while building a request pool in memory.
      */
     maxConnections?: number;
+    /**
+     * Custom TLS/connection options passed to the undici Agent in Node.js (e.g., ca, cert, key, rejectUnauthorized).
+     */
+    tls?: ConnectOptions;
     /**
      * Check compatibility with the server version. Default: `true`
      */
@@ -120,7 +125,7 @@ export class QdrantClient {
         const address = this._port ? `${this._host}:${this._port}` : this._host;
         this._restUri = `${this._scheme}://${address}${this._prefix}`;
         const connections = args.maxConnections;
-        const restArgs: RestArgs = {headers, timeout, connections};
+        const restArgs: RestArgs = {headers, timeout, connections, connect: args.tls};
 
         this._openApiClient = createApis(this._restUri, restArgs);
 
