@@ -1,10 +1,29 @@
 # @qdrant/js-client-rest
 
-## v1.20.1
+## v1.21.1
 
 ### Patch Changes
 
 - Preserve numeric zero and empty-string values in custom HTTP headers.
+
+## v1.21.0
+
+### Minor Changes
+
+- Qdrant v1.21.0 API
+- HNSW `indexing_algorithm` (`auto`/`hnsw`) and `indexing_effort` (`low`/`medium`/`high`/`xhigh`); `ef_construct` is now optional in `HnswConfig`
+- Strict mode `require_tenant_filter`
+- Collection `rescoring_strategy` (`auto`/`by_segment`/`by_shard`), forwarded by `createCollection` and `recreateCollection`; `updateCollection` already spreads its args
+- `query` forwards `with_prefetch_scores`; scored points then carry `prefetch` (score per prefetch, `null` if the point was not in it)
+- `queryBatch` forwards `on_error` (`fail_batch`/`fail_query`); with `fail_query` each `QueryResponse` may carry an `error` (`QueryBatchError`)
+- Weighted DBSF: `{dbsf: {weights}}` query
+- `max_sparse_dims` search param for approximate sparse search
+- `HardwareUsage` fields are all optional, plus `remote_io_cached_read`, `remote_io_non_cached_read`, `updated_bytes`, `updated_indexed_bytes`
+- Added `getSharedIndexing` and `updateSharedIndexing` (`/cluster/settings/shared_indexing`)
+- `queryGroups` now forwards `lookup_from`, which it previously dropped
+- Snapshot methods called with `wait: false` no longer throw: the server answers 202 Accepted without a result, which the client rejected as an unexpected response.
+  `createSnapshot`, `createFullSnapshot` and `createShardSnapshot` return `null` in that case (the latter two are now typed `SnapshotDescription | null`), the delete and
+  shard recover methods return `true`
 
 ## v1.20.0
 

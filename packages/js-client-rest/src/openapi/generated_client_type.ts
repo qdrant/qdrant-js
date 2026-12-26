@@ -345,6 +345,79 @@ export type ClientApi = {
         };
   }>;
   
+  /**
+       * Get shared indexing switch 
+       * @description Get whether new index builds may go to the shared indexing service. The switch is the same on every peer;
+       * `configured` tells whether the peer serving this request has a usable indexing service configured.
+       */
+  getSharedIndexing: TypedFetch<{
+    responses: {
+          200: {
+            content: {
+              "application/json": {
+                usage?: components["schemas"]["Usage"] | (Record<string, unknown> | null);
+                time?: number;
+                status?: string;
+                result?: components["schemas"]["SharedIndexingStatus"];
+              };
+            };
+          };
+          default: {
+            content: {
+              "application/json": components["schemas"]["ErrorResponse"];
+            };
+          };
+          "4XX": {
+            content: {
+              "application/json": components["schemas"]["ErrorResponse"];
+            };
+          };
+        };
+  }>;
+  
+  /**
+       * Enable or disable shared indexing 
+       * @description Let new index builds go to the shared indexing service, or keep them local, on every peer of the cluster.
+       * The switch is propagated through consensus and persisted, so it survives restarts.
+       * Only the switch can be changed: the indexing service and its parameters come from the configuration,
+       * and the request fails if it is not configured on the peer serving it.
+       * Index builds already running on the shared indexing service are not affected.
+       */
+  updateSharedIndexing: TypedFetch<{
+    parameters: {
+          query?: {
+            wait?: boolean;
+          };
+        };
+    requestBody?: {
+          content: {
+            "application/json": components["schemas"]["SetSharedIndexing"];
+          };
+        };
+    responses: {
+          200: {
+            content: {
+              "application/json": {
+                usage?: components["schemas"]["Usage"] | (Record<string, unknown> | null);
+                time?: number;
+                status?: string;
+                result?: boolean;
+              };
+            };
+          };
+          default: {
+            content: {
+              "application/json": components["schemas"]["ErrorResponse"];
+            };
+          };
+          "4XX": {
+            content: {
+              "application/json": components["schemas"]["ErrorResponse"];
+            };
+          };
+        };
+  }>;
+  
   /** Tries to recover current peer Raft state. */
   recoverCurrentPeer: TypedFetch<{
     responses: {

@@ -12,12 +12,18 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file snapshots_service.proto.
  */
 export const file_snapshots_service: GenFile = /*@__PURE__*/
-  fileDesc("ChdzbmFwc2hvdHNfc2VydmljZS5wcm90bxIGcWRyYW50IhsKGUNyZWF0ZUZ1bGxTbmFwc2hvdFJlcXVlc3QiGgoYTGlzdEZ1bGxTbmFwc2hvdHNSZXF1ZXN0IjIKGURlbGV0ZUZ1bGxTbmFwc2hvdFJlcXVlc3QSFQoNc25hcHNob3RfbmFtZRgBIAEoCSIwChVDcmVhdGVTbmFwc2hvdFJlcXVlc3QSFwoPY29sbGVjdGlvbl9uYW1lGAEgASgJIi8KFExpc3RTbmFwc2hvdHNSZXF1ZXN0EhcKD2NvbGxlY3Rpb25fbmFtZRgBIAEoCSJHChVEZWxldGVTbmFwc2hvdFJlcXVlc3QSFwoPY29sbGVjdGlvbl9uYW1lGAEgASgJEhUKDXNuYXBzaG90X25hbWUYAiABKAkiiAEKE1NuYXBzaG90RGVzY3JpcHRpb24SDAoEbmFtZRgBIAEoCRIxCg1jcmVhdGlvbl90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRzaXplGAMgASgDEhUKCGNoZWNrc3VtGAQgASgJSACIAQFCCwoJX2NoZWNrc3VtImEKFkNyZWF0ZVNuYXBzaG90UmVzcG9uc2USOQoUc25hcHNob3RfZGVzY3JpcHRpb24YASABKAsyGy5xZHJhbnQuU25hcHNob3REZXNjcmlwdGlvbhIMCgR0aW1lGAIgASgBImEKFUxpc3RTbmFwc2hvdHNSZXNwb25zZRI6ChVzbmFwc2hvdF9kZXNjcmlwdGlvbnMYASADKAsyGy5xZHJhbnQuU25hcHNob3REZXNjcmlwdGlvbhIMCgR0aW1lGAIgASgBIiYKFkRlbGV0ZVNuYXBzaG90UmVzcG9uc2USDAoEdGltZRgBIAEoATLdAwoJU25hcHNob3RzEkkKBkNyZWF0ZRIdLnFkcmFudC5DcmVhdGVTbmFwc2hvdFJlcXVlc3QaHi5xZHJhbnQuQ3JlYXRlU25hcHNob3RSZXNwb25zZSIAEkUKBExpc3QSHC5xZHJhbnQuTGlzdFNuYXBzaG90c1JlcXVlc3QaHS5xZHJhbnQuTGlzdFNuYXBzaG90c1Jlc3BvbnNlIgASSQoGRGVsZXRlEh0ucWRyYW50LkRlbGV0ZVNuYXBzaG90UmVxdWVzdBoeLnFkcmFudC5EZWxldGVTbmFwc2hvdFJlc3BvbnNlIgASUQoKQ3JlYXRlRnVsbBIhLnFkcmFudC5DcmVhdGVGdWxsU25hcHNob3RSZXF1ZXN0Gh4ucWRyYW50LkNyZWF0ZVNuYXBzaG90UmVzcG9uc2UiABJNCghMaXN0RnVsbBIgLnFkcmFudC5MaXN0RnVsbFNuYXBzaG90c1JlcXVlc3QaHS5xZHJhbnQuTGlzdFNuYXBzaG90c1Jlc3BvbnNlIgASUQoKRGVsZXRlRnVsbBIhLnFkcmFudC5EZWxldGVGdWxsU25hcHNob3RSZXF1ZXN0Gh4ucWRyYW50LkRlbGV0ZVNuYXBzaG90UmVzcG9uc2UiAEIVqgISUWRyYW50LkNsaWVudC5HcnBjYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("ChdzbmFwc2hvdHNfc2VydmljZS5wcm90bxIGcWRyYW50IjcKGUNyZWF0ZUZ1bGxTbmFwc2hvdFJlcXVlc3QSEQoEd2FpdBgBIAEoCEgAiAEBQgcKBV93YWl0IhoKGExpc3RGdWxsU25hcHNob3RzUmVxdWVzdCJOChlEZWxldGVGdWxsU25hcHNob3RSZXF1ZXN0EhUKDXNuYXBzaG90X25hbWUYASABKAkSEQoEd2FpdBgCIAEoCEgAiAEBQgcKBV93YWl0IkwKFUNyZWF0ZVNuYXBzaG90UmVxdWVzdBIXCg9jb2xsZWN0aW9uX25hbWUYASABKAkSEQoEd2FpdBgCIAEoCEgAiAEBQgcKBV93YWl0Ii8KFExpc3RTbmFwc2hvdHNSZXF1ZXN0EhcKD2NvbGxlY3Rpb25fbmFtZRgBIAEoCSJjChVEZWxldGVTbmFwc2hvdFJlcXVlc3QSFwoPY29sbGVjdGlvbl9uYW1lGAEgASgJEhUKDXNuYXBzaG90X25hbWUYAiABKAkSEQoEd2FpdBgDIAEoCEgAiAEBQgcKBV93YWl0IogBChNTbmFwc2hvdERlc2NyaXB0aW9uEgwKBG5hbWUYASABKAkSMQoNY3JlYXRpb25fdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEc2l6ZRgDIAEoAxIVCghjaGVja3N1bRgEIAEoCUgAiAEBQgsKCV9jaGVja3N1bSJhChZDcmVhdGVTbmFwc2hvdFJlc3BvbnNlEjkKFHNuYXBzaG90X2Rlc2NyaXB0aW9uGAEgASgLMhsucWRyYW50LlNuYXBzaG90RGVzY3JpcHRpb24SDAoEdGltZRgCIAEoASJhChVMaXN0U25hcHNob3RzUmVzcG9uc2USOgoVc25hcHNob3RfZGVzY3JpcHRpb25zGAEgAygLMhsucWRyYW50LlNuYXBzaG90RGVzY3JpcHRpb24SDAoEdGltZRgCIAEoASImChZEZWxldGVTbmFwc2hvdFJlc3BvbnNlEgwKBHRpbWUYASABKAEy3QMKCVNuYXBzaG90cxJJCgZDcmVhdGUSHS5xZHJhbnQuQ3JlYXRlU25hcHNob3RSZXF1ZXN0Gh4ucWRyYW50LkNyZWF0ZVNuYXBzaG90UmVzcG9uc2UiABJFCgRMaXN0EhwucWRyYW50Lkxpc3RTbmFwc2hvdHNSZXF1ZXN0Gh0ucWRyYW50Lkxpc3RTbmFwc2hvdHNSZXNwb25zZSIAEkkKBkRlbGV0ZRIdLnFkcmFudC5EZWxldGVTbmFwc2hvdFJlcXVlc3QaHi5xZHJhbnQuRGVsZXRlU25hcHNob3RSZXNwb25zZSIAElEKCkNyZWF0ZUZ1bGwSIS5xZHJhbnQuQ3JlYXRlRnVsbFNuYXBzaG90UmVxdWVzdBoeLnFkcmFudC5DcmVhdGVTbmFwc2hvdFJlc3BvbnNlIgASTQoITGlzdEZ1bGwSIC5xZHJhbnQuTGlzdEZ1bGxTbmFwc2hvdHNSZXF1ZXN0Gh0ucWRyYW50Lkxpc3RTbmFwc2hvdHNSZXNwb25zZSIAElEKCkRlbGV0ZUZ1bGwSIS5xZHJhbnQuRGVsZXRlRnVsbFNuYXBzaG90UmVxdWVzdBoeLnFkcmFudC5EZWxldGVTbmFwc2hvdFJlc3BvbnNlIgBCFaoCElFkcmFudC5DbGllbnQuR3JwY2IGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message qdrant.CreateFullSnapshotRequest
  */
 export type CreateFullSnapshotRequest = Message<"qdrant.CreateFullSnapshotRequest"> & {
+  /**
+   * Wait until the snapshot is created? Default is true. If false, the snapshot is created in the background and the response has no snapshot description.
+   *
+   * @generated from field: optional bool wait = 1;
+   */
+  wait?: boolean | undefined;
 };
 
 /**
@@ -50,6 +56,13 @@ export type DeleteFullSnapshotRequest = Message<"qdrant.DeleteFullSnapshotReques
    * @generated from field: string snapshot_name = 1;
    */
   snapshotName: string;
+
+  /**
+   * Wait until the snapshot is deleted? Default is true. If false, the snapshot is deleted in the background.
+   *
+   * @generated from field: optional bool wait = 2;
+   */
+  wait?: boolean | undefined;
 };
 
 /**
@@ -69,6 +82,13 @@ export type CreateSnapshotRequest = Message<"qdrant.CreateSnapshotRequest"> & {
    * @generated from field: string collection_name = 1;
    */
   collectionName: string;
+
+  /**
+   * Wait until the snapshot is created? Default is true. If false, the snapshot is created in the background and the response has no snapshot description.
+   *
+   * @generated from field: optional bool wait = 2;
+   */
+  wait?: boolean | undefined;
 };
 
 /**
@@ -114,6 +134,13 @@ export type DeleteSnapshotRequest = Message<"qdrant.DeleteSnapshotRequest"> & {
    * @generated from field: string snapshot_name = 2;
    */
   snapshotName: string;
+
+  /**
+   * Wait until the snapshot is deleted? Default is true. If false, the snapshot is deleted in the background.
+   *
+   * @generated from field: optional bool wait = 3;
+   */
+  wait?: boolean | undefined;
 };
 
 /**
@@ -168,6 +195,8 @@ export const SnapshotDescriptionSchema: GenMessage<SnapshotDescription> = /*@__P
  */
 export type CreateSnapshotResponse = Message<"qdrant.CreateSnapshotResponse"> & {
   /**
+   * Description of the created snapshot. Not set if the request had `wait` set to false.
+   *
    * @generated from field: qdrant.SnapshotDescription snapshot_description = 1;
    */
   snapshotDescription?: SnapshotDescription | undefined;

@@ -52,7 +52,8 @@ export function createClient(baseUrl: string, {headers, timeout, connections}: R
         try {
             response = await next(url, init);
 
-            if (response.status === 200 || response.status === 201) {
+            // 202 Accepted: the operation was queued, e.g. a snapshot operation called with `wait: false`
+            if (response.status === 200 || response.status === 201 || response.status === 202) {
                 return response;
             }
         } catch (error) {

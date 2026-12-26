@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-non-null-assertion -- results of calls that just succeeded */
 import {test, describe, expect} from 'vitest';
 import semver from 'semver';
 import {QdrantClient} from '../../src/qdrant-client.js';
@@ -11,6 +12,7 @@ describe('QdrantClient', () => {
     const paramsCollectionName = 'test_collection_params';
     const sparseCollectionName = 'test_collection_sparse';
     const textCollectionName = 'test_collection_text';
+    const hybridCollectionName = 'test_collection_hybrid';
     const bigInt = BigInt(String(Number.MAX_SAFE_INTEGER + 2)) as unknown as number;
     const maxSafeInteger = Number.MAX_SAFE_INTEGER;
     const supportsJSONBigInt = semver.satisfies(process.versions.node, '>=21');
@@ -518,9 +520,137 @@ describe('QdrantClient', () => {
         points.forEach((point) => expect(point.score).toBeGreaterThanOrEqual(0.5));
     });
 
+    test('create collection with indexing effort, rescoring strategy and tenant filter requirement', async () => {
+        await client.deleteCollection(hybridCollectionName);
+        expect(
+            await client.createCollection(hybridCollectionName, {
+                vectors: {dense: {size: 4, distance: 'Dot'}},
+                sparse_vectors: {text: {}},
+                hnsw_config: {indexing_algorithm: 'hnsw', indexing_effort: 'low'},
+                rescoring_strategy: 'by_shard',
+            }),
+        ).toBe(true);
+
+        let {config} = await client.getCollection(hybridCollectionName);
+        expect(config.hnsw_config).toMatchObject({indexing_algorithm: 'hnsw', indexing_effort: 'low'});
+        expect(config.rescoring_strategy).toBe('by_shard');
+
+        expect(
+            await client.updateCollection(hybridCollectionName, {
+                hnsw_config: {indexing_effort: 'xhigh'},
+                rescoring_strategy: 'by_segment',
+                strict_mode_config: {enabled: true, require_tenant_filter: true},
+            }),
+        ).toBe(true);
+
+        ({config} = await client.getCollection(hybridCollectionName));
+        expect(config.hnsw_config.indexing_effort).toBe('xhigh');
+        expect(config.rescoring_strategy).toBe('by_segment');
+        expect(config.strict_mode_config).toMatchObject({enabled: true, require_tenant_filter: true});
+
+        // No tenant index exists yet, so the requirement has nothing to enforce; turn strict mode off for the rest.
+        expect(await client.updateCollection(hybridCollectionName, {strict_mode_config: {enabled: false}})).toBe(true);
+    });
+
+    test('per-prefetch scores', async () => {
+        await client.upsert(hybridCollectionName, {
+            wait: true,
+            points: [
+                {id: 1, vector: {dense: [0.05, 0.61, 0.76, 0.74], text: {indices: [1, 2], values: [1.0, 0.5]}}},
+                {id: 2, vector: {dense: [0.19, 0.81, 0.75, 0.11], text: {indices: [2, 3], values: [0.3, 1.0]}}},
+                {id: 3, vector: {dense: [0.36, 0.55, 0.47, 0.94], text: {indices: [7], values: [1.0]}}},
+            ],
+        });
+
+        const {points} = await client.query(hybridCollectionName, {
+            prefetch: [
+                {query: [0.2, 0.1, 0.9, 0.7], using: 'dense', limit: 1},
+                {query: {indices: [1, 2], values: [1.0, 1.0]}, using: 'text', limit: 10},
+            ],
+            query: {fusion: 'rrf'},
+            with_prefetch_scores: true,
+        });
+        expect(points.length).toBeGreaterThan(1);
+        for (const point of points) {
+            expect(point.prefetch).toHaveLength(2);
+        }
+        // The dense prefetch only keeps one point, so the others did not come out of it.
+        expect(points.filter((point) => point.prefetch?.[0] === null)).toHaveLength(points.length - 1);
+        const fromSparse = points.filter((point) => point.prefetch?.[1] !== null);
+        fromSparse.forEach((point) => expect(point.prefetch?.[1]?.score).toEqual(expect.any(Number)));
+
+        const plain = await client.query(hybridCollectionName, {
+            prefetch: [{query: [0.2, 0.1, 0.9, 0.7], using: 'dense'}],
+            query: {fusion: 'rrf'},
+        });
+        plain.points.forEach((point) => expect(point.prefetch ?? null).toBeNull());
+    });
+
+    test('weighted DBSF', async () => {
+        const {points} = await client.query(hybridCollectionName, {
+            prefetch: [
+                {query: [0.2, 0.1, 0.9, 0.7], using: 'dense'},
+                {query: {indices: [1, 2], values: [1.0, 1.0]}, using: 'text'},
+            ],
+            query: {dbsf: {weights: [0.0, 1.0]}},
+        });
+        // With the dense prefetch weighted out, only points matched by the sparse prefetch score above zero.
+        expect(points.filter((point) => point.score > 0).map((point) => point.id)).toEqual([1, 2]);
+    });
+
+    test('approximate sparse search with max_sparse_dims', async () => {
+        const {points} = await client.query(hybridCollectionName, {
+            query: {indices: [1, 2, 3], values: [1.0, 0.1, 0.1]},
+            using: 'text',
+            params: {max_sparse_dims: 1},
+        });
+        expect(points.map((point) => point.id)).toEqual([1]);
+    });
+
+    test('query batch with per-query errors', async () => {
+        const searches = [
+            {query: [0.2, 0.1, 0.9, 0.7], using: 'dense', limit: 2},
+            {query: {recommend: {positive: [1000]}}, using: 'dense'},
+        ];
+
+        await expect(client.queryBatch(hybridCollectionName, {searches})).rejects.toThrow();
+
+        const results = await client.queryBatch(hybridCollectionName, {searches, on_error: 'fail_query'});
+        expect(results).toHaveLength(2);
+        expect(results[0].points).toHaveLength(2);
+        expect(results[0].error ?? null).toBeNull();
+        expect(results[1].points).toHaveLength(0);
+        expect(results[1].error).toMatchObject({code: 'point_not_found', point_id: 1000});
+    });
+
+    test('snapshot create and delete with and without waiting', async () => {
+        const snapshotName = (await client.createSnapshot(hybridCollectionName, {wait: true}))?.name ?? '';
+        expect(snapshotName).not.toBe('');
+        expect(await client.deleteSnapshot(hybridCollectionName, snapshotName, {wait: false})).toBe(true);
+        expect(await client.createSnapshot(hybridCollectionName, {wait: false})).toBeNull();
+
+        const fullSnapshotName = (await client.createFullSnapshot({wait: true}))?.name ?? '';
+        expect(fullSnapshotName).not.toBe('');
+        expect(await client.deleteFullSnapshot(fullSnapshotName, {wait: false})).toBe(true);
+        expect(await client.createFullSnapshot({wait: false})).toBeNull();
+    });
+
+    test('shared indexing switch', async () => {
+        const status = await client.getSharedIndexing();
+        expect(status).toMatchObject({
+            configured: expect.any(Boolean) as unknown,
+            enabled: expect.any(Boolean) as unknown,
+        });
+        if (!status.configured) {
+            // Without an indexing service configured on the peer, the switch cannot be turned on.
+            await expect(client.updateSharedIndexing({enabled: true, wait: true})).rejects.toThrow();
+        }
+    });
+
     test('cleanup', async () => {
         expect(await client.deleteCollection(paramsCollectionName)).toBe(true);
         expect(await client.deleteCollection(sparseCollectionName)).toBe(true);
         expect(await client.deleteCollection(textCollectionName)).toBe(true);
+        expect(await client.deleteCollection(hybridCollectionName)).toBe(true);
     });
 });

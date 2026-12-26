@@ -29,6 +29,8 @@ rm $CLIENT_DIR/shard_snapshots_service.proto
 rm $CLIENT_DIR/telemetry_internal.proto
 rm $CLIENT_DIR/storage_read_service.proto
 rm $CLIENT_DIR/quota_internal.proto
+rm $CLIENT_DIR/indexing_service.proto
+rm $CLIENT_DIR/indexing_task_service.proto
 cat $CLIENT_DIR/qdrant.proto \
  | grep -v 'collections_internal_service.proto' \
  | grep -v 'points_internal_service.proto' \
@@ -38,6 +40,9 @@ cat $CLIENT_DIR/qdrant.proto \
  | grep -v 'shard_snapshots_service.proto' \
  | grep -v 'telemetry_internal.proto' \
  | grep -v 'storage_read_service.proto' \
+ | grep -v 'quota_internal.proto' \
+ | grep -v 'indexing_service.proto' \
+ | grep -v 'indexing_task_service.proto' \
   > $CLIENT_DIR/qdrant_tmp.proto
 mv $CLIENT_DIR/qdrant_tmp.proto $CLIENT_DIR/qdrant.proto
 

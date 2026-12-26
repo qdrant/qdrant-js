@@ -1,10 +1,19 @@
 # @qdrant/qdrant-js
 
-## v1.20.1
+## v1.21.1
 
 ### Patch Changes
 
-- Updated dependency: @qdrant/js-client-rest@1.20.1.
+- Updated dependency: @qdrant/js-client-rest@1.21.1.
+
+## v1.21.0
+
+### Minor Changes
+
+- Qdrant v1.21.0 API
+- Updated dependencies
+    - @qdrant/js-client-grpc@1.21.0
+    - @qdrant/js-client-rest@1.21.0
 
 ## v1.20.0
 
