@@ -23,6 +23,14 @@ export function toDenseVector(output: VectorOutput): DenseVector | undefined {
     return undefined;
 }
 
+// Older servers mark a sparse vector by the presence of the indices
+// message, even when both repeated fields are empty on the wire.
+function legacySparseIndices(output: VectorOutput): number[] | undefined {
+    if (output.vector.case !== undefined || !output.indices) return undefined;
+    if (output.data.length === 0 && output.indices.data.length !== 0) return undefined;
+    return output.indices.data;
+}
+
 /**
  * Extracts sparse vector data, trying the new `vector.sparse` field first,
  * then falling back to deprecated `data` and `indices` fields if not present.
@@ -36,10 +44,11 @@ export function toSparseVector(output: VectorOutput): SparseVector | undefined {
     }
 
     // Fall back to deprecated fields
-    if (output.data.length > 0 && output.indices) {
+    const indices = legacySparseIndices(output);
+    if (indices !== undefined) {
         return create(SparseVectorSchema, {
             values: output.data,
-            indices: output.indices.data,
+            indices,
         });
     }
 
@@ -84,8 +93,8 @@ export function getVectorType(output: VectorOutput): 'dense' | 'sparse' | 'multi
     if (output.vector.case === 'multiDense') return 'multiDense';
 
     // Fall back to deprecated fields
+    if (legacySparseIndices(output) !== undefined) return 'sparse';
     if (output.data.length > 0) {
-        if (output.indices) return 'sparse';
         if (output.vectorsCount && output.vectorsCount > 0) return 'multiDense';
         return 'dense';
     }

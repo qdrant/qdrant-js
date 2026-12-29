@@ -1,5 +1,11 @@
 # @qdrant/js-client-grpc
 
+## 1.21.1
+
+### Patch Changes
+
+- Preserve empty sparse vectors when decoding legacy gRPC responses.
+
 ## 1.21.0
 
 ### Minor Changes

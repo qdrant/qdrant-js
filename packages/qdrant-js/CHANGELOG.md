@@ -1,5 +1,12 @@
 # @qdrant/qdrant-js
 
+## v1.21.1
+
+### Patch Changes
+
+- Updated dependencies
+    - @qdrant/js-client-grpc@1.21.1
+
 ## v1.21.0
 
 ### Minor Changes

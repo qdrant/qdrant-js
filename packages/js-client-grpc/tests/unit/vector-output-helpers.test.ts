@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {create} from '@bufbuild/protobuf';
+import {create, fromBinary, toBinary} from '@bufbuild/protobuf';
 import {
     VectorOutput,
     VectorOutputSchema,
@@ -76,6 +76,28 @@ describe('VectorOutput extensions', () => {
             expect(result).toBe(sparseVec);
             expect(result?.values).toEqual([1.0, 2.0]);
             expect(result?.indices).toEqual([0, 5]);
+        });
+
+        it('distinguishes empty legacy sparse vectors from absent vectors on the wire', () => {
+            const encoded = toBinary(VectorOutputSchema, create(VectorOutputSchema, {indices: {data: []}}));
+            const vector = fromBinary(VectorOutputSchema, encoded);
+            const absent = fromBinary(VectorOutputSchema, new Uint8Array());
+
+            expect(getVectorType(vector)).toBe('sparse');
+            expect(toSparseVector(vector)).toEqual(create(SparseVectorSchema));
+            expect(toDenseVector(vector)).toBeUndefined();
+            expect(toMultiDenseVector(vector)).toBeUndefined();
+            expect(getVectorType(absent)).toBeUndefined();
+            expect(toSparseVector(absent)).toBeUndefined();
+        });
+
+        it('prefers the dense oneof over an empty deprecated indices message', () => {
+            const vector = create(VectorOutputSchema, {
+                vector: {case: 'dense', value: {data: [1, 2]}},
+                indices: {data: []},
+            });
+            expect(getVectorType(vector)).toBe('dense');
+            expect(toSparseVector(vector)).toBeUndefined();
         });
 
         it('should extract sparse vector from deprecated fields', () => {
