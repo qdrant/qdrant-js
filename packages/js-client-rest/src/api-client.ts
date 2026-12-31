@@ -32,48 +32,20 @@ export function createClient(baseUrl: string, {headers, timeout, connections}: R
     });
     if (Number.isFinite(timeout)) {
         use.push(async (url, init, next) => {
-            const callerSignal = init.signal;
-            if (callerSignal?.aborted) {
-                if (typeof callerSignal.throwIfAborted === 'function') {
-                    callerSignal.throwIfAborted();
-                }
-                throw new DOMException('This operation was aborted', 'AbortError');
-            }
-
-            const controller = new AbortController();
-            let callerAborted = false;
-            let timedOut = false;
-
-            const onCallerAbort = () => {
-                if (timedOut) {
-                    return;
-                }
-                callerAborted = true;
-                clearTimeout(id);
-                controller.abort(callerSignal?.reason);
-            };
-
-            const id = setTimeout(() => {
-                if (callerAborted) {
-                    return;
-                }
-                timedOut = true;
-                callerSignal?.removeEventListener('abort', onCallerAbort);
-                controller.abort();
-            }, timeout);
-
-            callerSignal?.addEventListener('abort', onCallerAbort, {once: true});
-
+            const timeoutController = new AbortController();
+            const id = setTimeout(() => timeoutController.abort(), timeout);
+            const signal = init.signal
+                ? AbortSignal.any([init.signal, timeoutController.signal])
+                : timeoutController.signal;
             try {
-                return await next(url, {...init, signal: controller.signal});
+                return await next(url, {...init, signal});
             } catch (e) {
-                if (!callerAborted && e instanceof Error && e.name === 'AbortError') {
+                if (!init.signal?.aborted && e instanceof Error && e.name === 'AbortError') {
                     throw new QdrantClientTimeoutError(e.message);
                 }
                 throw e;
             } finally {
                 clearTimeout(id);
-                callerSignal?.removeEventListener('abort', onCallerAbort);
             }
         });
     }
