@@ -32,12 +32,15 @@ export function createClient(baseUrl: string, {headers, timeout, connections}: R
     });
     if (Number.isFinite(timeout)) {
         use.push(async (url, init, next) => {
-            const controller = new AbortController();
-            const id = setTimeout(() => controller.abort(), timeout);
+            const timeoutController = new AbortController();
+            const id = setTimeout(() => timeoutController.abort(), timeout);
+            const signal = init.signal
+                ? AbortSignal.any([init.signal, timeoutController.signal])
+                : timeoutController.signal;
             try {
-                return await next(url, Object.assign(init, {signal: controller.signal}));
+                return await next(url, {...init, signal});
             } catch (e) {
-                if (e instanceof Error && e.name === 'AbortError') {
+                if (!init.signal?.aborted && e instanceof Error && e.name === 'AbortError') {
                     throw new QdrantClientTimeoutError(e.message);
                 }
                 throw e;
