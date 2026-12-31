@@ -47,13 +47,13 @@
         "codegen:grpc-typescript": "./scripts/generate-grpc-sources.sh"
     },
     "dependencies": {
-        "@bufbuild/protobuf": "^2.16.0",
-        "@connectrpc/connect": "^2.2.0",
-        "@connectrpc/connect-node": "^2.2.0"
+        "@bufbuild/protobuf": "^2.17.0",
+        "@connectrpc/connect": "^2.4.2",
+        "@connectrpc/connect-node": "^2.4.2"
     },
     "devDependencies": {
-        "@bufbuild/buf": "1.72.0",
-        "@bufbuild/protoc-gen-es": "^2.16.0",
+        "@bufbuild/buf": "1.76.0",
+        "@bufbuild/protoc-gen-es": "^2.17.0",
         "typescript": "^5.9.3",
         "vitest": "^4.1.12"
     },
