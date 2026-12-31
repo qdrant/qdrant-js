@@ -110,7 +110,7 @@ export function createApis(baseUrl: string, {timeout, apiKey, compression, heade
             const id = setTimeout(() => controller.abort(), timeout);
 
             try {
-                return await next(Object.assign(req, {signal: controller.signal}));
+                return await next({...req, signal: AbortSignal.any([req.signal, controller.signal])});
             } finally {
                 clearTimeout(id);
             }
