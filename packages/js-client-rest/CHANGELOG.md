@@ -4,6 +4,7 @@
 
 ### Patch Changes
 
+- `count` now accepts and forwards the optional read consistency setting.
 - `recoverSnapshot` forwards `wait: false` to the server and returns `true` when recovery is queued (HTTP 202).
 
 ## v1.21.0
