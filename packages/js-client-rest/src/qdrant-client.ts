@@ -296,6 +296,7 @@ export class QdrantClient {
      *                      consistent, but may be unavailable if leader is down
      *     - points: Points with named vectors
      *     - shard_key: Specify in which shards to look for the points, if not specified - look in all shards
+     *     - update_filter: Only update vectors for points that match this filter.
      * @returns Operation result
      */
     async updateVectors(
@@ -306,6 +307,7 @@ export class QdrantClient {
             timeout,
             points,
             shard_key,
+            update_filter,
         }: {wait?: boolean; ordering?: Schemas['WriteOrdering']; timeout?: number} & Schemas['UpdateVectors'],
     ): Promise<Schemas['UpdateResult']> {
         const response = await this._openApiClient.updateVectors({
@@ -315,6 +317,7 @@ export class QdrantClient {
             timeout,
             points,
             shard_key,
+            update_filter,
         });
         return response.data.result ?? noResultError();
     }
