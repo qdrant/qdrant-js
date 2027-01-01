@@ -1206,11 +1206,12 @@ export class QdrantClient {
      *         Default: `replica`
      *     - checksum:
      *         SHA256 checksum to verify snapshot integrity before recovery
-     * @returns True if the snapshot was recovered
+     *     - wait: Wait for recovery to finish (default). If false, return once the server accepts the request.
+     * @returns True if the snapshot was recovered or the server accepted a background recovery
      */
     async recoverSnapshot(
         collection_name: string,
-        {location, priority, checksum, api_key}: Schemas['SnapshotRecover'],
+        {location, priority, checksum, api_key, wait}: Schemas['SnapshotRecover'] & {wait?: boolean},
     ): Promise<boolean> {
         const response = await this._openApiClient.recoverFromSnapshot({
             collection_name,
@@ -1218,8 +1219,9 @@ export class QdrantClient {
             priority,
             checksum,
             api_key,
+            wait,
         });
-        return response.data.result ?? noResultError();
+        return response.data.result ?? acceptedOrNoResultError(response, true);
     }
 
     /**
