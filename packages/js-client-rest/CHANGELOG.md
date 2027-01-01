@@ -1,5 +1,11 @@
 # @qdrant/js-client-rest
 
+## Unreleased
+
+### Patch Changes
+
+- `recoverSnapshot` forwards `wait: false` to the server and returns `true` when recovery is queued (HTTP 202).
+
 ## v1.21.0
 
 ### Minor Changes

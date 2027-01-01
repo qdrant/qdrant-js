@@ -1,5 +1,6 @@
 import http from 'node:http';
 import {createApis, createClient} from '../../src/api-client.js';
+import {QdrantClient} from '../../src/qdrant-client.js';
 import {
     QdrantClientResourceExhaustedError,
     QdrantClientTimeoutError,
@@ -119,6 +120,14 @@ describe('apiClient', () => {
         expect(error).toMatchObject({status: 429});
     });
 
+    test('collection snapshot recovery still requires a result for a 200 response', async () => {
+        global.fetch = vi.fn().mockResolvedValue(createFetchResponse(200));
+        const client = new QdrantClient({checkCompatibility: false});
+        await expect(client.recoverSnapshot('docs', {location: 'file:///snapshots/backup.snapshot'})).rejects.toThrow(
+            'Result came uninitialized',
+        );
+    });
+
     test('signal abort: timeout', async () => {
         const err = new Error();
         err.name = 'AbortError';
@@ -155,7 +164,7 @@ describe('apiClient', () => {
     });
 });
 
-describe('apiClient caller cancellation (local HTTP)', () => {
+describe('apiClient (local HTTP)', () => {
     const startServer = async (handler: http.RequestListener) => {
         const server = http.createServer(handler);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -171,6 +180,33 @@ describe('apiClient caller cancellation (local HTTP)', () => {
             },
         };
     };
+
+    test('collection snapshot recovery forwards wait as a query parameter and accepts a queued restore', async () => {
+        const location = 'file:///snapshots/backup.snapshot';
+        let path: string | undefined;
+        let body = '';
+        const srv = await startServer((req, res) => {
+            path = req.url;
+            req.setEncoding('utf8');
+            req.on('data', (chunk: string) => {
+                body += chunk;
+            });
+            req.on('end', () => {
+                const queued = path?.endsWith('?wait=false');
+                res.writeHead(queued ? 202 : 200, {'content-type': 'application/json'});
+                res.end(queued ? '{"status":"accepted"}' : '{"status":"ok","result":true}');
+            });
+        });
+        try {
+            const client = new QdrantClient({url: srv.baseUrl, checkCompatibility: false});
+            const result = await client.recoverSnapshot('docs', {location, wait: false});
+            expect(path).toBe('/collections/docs/snapshots/recover?wait=false');
+            expect(JSON.parse(body)).toEqual({location});
+            expect(result).toBe(true);
+        } finally {
+            await srv.close();
+        }
+    });
 
     test('caller cancellation with default AbortError is not misclassified as QdrantClientTimeoutError', async () => {
         const srv = await startServer(() => {
