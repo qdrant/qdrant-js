@@ -22,11 +22,12 @@ describe('apiClient', () => {
         }
     });
 
-    const startServer = async (error: ConnectError) => {
+    const startServer = async (error?: ConnectError) => {
         const routes = (router: ConnectRouter) =>
             router.service(Qdrant, {
                 healthCheck() {
-                    throw error;
+                    if (error) throw error;
+                    return {};
                 },
             });
         const current = createServer(connectNodeAdapter({routes}));
@@ -35,6 +36,29 @@ describe('apiClient', () => {
         await new Promise<void>((resolve) => current.listen(0, '127.0.0.1', resolve));
         return `http://127.0.0.1:${(current.address() as AddressInfo).port}`;
     };
+
+    test('a pre-aborted call does not reach the server with a finite client timeout', async () => {
+        const baseUrl = await startServer();
+        const apis = createApis(baseUrl, {timeout: 300_000, compression: false});
+        let requests = 0;
+        server?.on('stream', () => requests++);
+
+        await expect(apis.service.healthCheck({}, {signal: AbortSignal.abort()})).rejects.toMatchObject({
+            code: Code.Canceled,
+        });
+        expect(requests).toBe(0);
+    });
+
+    test('caller cancellation after dispatch still works with a finite client timeout', async () => {
+        const baseUrl = await startServer();
+        const apis = createApis(baseUrl, {timeout: 300_000, compression: false});
+        const controller = new AbortController();
+        server?.once('stream', () => controller.abort());
+
+        await expect(apis.service.healthCheck({}, {signal: controller.signal})).rejects.toMatchObject({
+            code: Code.Canceled,
+        });
+    });
 
     test('resource exhausted with retry-after', async () => {
         const baseUrl = await startServer(
