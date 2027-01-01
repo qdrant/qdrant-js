@@ -1,7 +1,11 @@
 import http from 'node:http';
 import {createApis, createClient} from '../../src/api-client.js';
 import {QdrantClient} from '../../src/qdrant-client.js';
-import {QdrantClientTimeoutError, QdrantClientUnexpectedResponseError} from '../../src/errors.js';
+import {
+    QdrantClientResourceExhaustedError,
+    QdrantClientTimeoutError,
+    QdrantClientUnexpectedResponseError,
+} from '../../src/errors.js';
 import {vi, describe, test, expect, beforeEach, afterEach} from 'vitest';
 
 describe('apiClient', () => {
@@ -67,6 +71,53 @@ describe('apiClient', () => {
         const telemetry = client.path('/telemetry').method('get').create();
 
         await expect(telemetry({})).rejects.toThrowError(QdrantClientUnexpectedResponseError);
+    });
+
+    test('status 429 with multi-digit Retry-After header', async () => {
+        const rateLimitHeaders = new Headers({
+            'content-type': 'application/json',
+            'retry-after': '15',
+        });
+        global.fetch = vi.fn().mockResolvedValue({
+            headers: rateLimitHeaders,
+            ok: false,
+            status: 429,
+            statusText: 'Too Many Requests',
+            json: () => Promise.resolve({status: {error: 'rate limited'}}),
+            text: () => Promise.resolve(JSON.stringify({status: {error: 'rate limited'}})),
+        });
+
+        const apis = createApis('http://my-domain.com', {
+            timeout: Infinity,
+            headers,
+        });
+
+        const error = await apis.telemetry({}).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(QdrantClientResourceExhaustedError);
+        expect(error).toMatchObject({retry_after: 15});
+    });
+
+    test('status 429 without Retry-After header rethrows ApiError', async () => {
+        const rateLimitHeaders = new Headers({
+            'content-type': 'application/json',
+        });
+        global.fetch = vi.fn().mockResolvedValue({
+            headers: rateLimitHeaders,
+            ok: false,
+            status: 429,
+            statusText: 'Too Many Requests',
+            json: () => Promise.resolve({status: {error: 'rate limited'}}),
+            text: () => Promise.resolve(JSON.stringify({status: {error: 'rate limited'}})),
+        });
+
+        const apis = createApis('http://my-domain.com', {
+            timeout: Infinity,
+            headers,
+        });
+
+        const error = await apis.telemetry({}).catch((e: unknown) => e);
+        expect(error).not.toBeInstanceOf(QdrantClientResourceExhaustedError);
+        expect(error).toMatchObject({status: 429});
     });
 
     test('collection snapshot recovery still requires a result for a 200 response', async () => {
