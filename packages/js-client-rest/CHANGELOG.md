@@ -4,6 +4,7 @@
 
 ### Patch Changes
 
+- `count` now accepts and forwards the optional read consistency setting.
 - `recoverSnapshot` forwards `wait: false` to the server and returns `true` when recovery is queued (HTTP 202).
 - `updateVectors` forwards `update_filter`, which it previously dropped
 - Aborting a request through its own `signal` now works when a client timeout is set, and is no longer reported as `QdrantClientTimeoutError`

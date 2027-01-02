@@ -225,11 +225,18 @@ export class QdrantClient {
      *         If `True` - provide the exact count of points matching the filter.
      *         If `False` - provide the approximate count of points matching the filter. Works faster.
      *         Default: `true`
+     *     - consistency: Read consistency of the count (a replica count or 'majority', 'quorum', 'all').
      * @returns Amount of points in the collection matching the filter.
      */
     async count(
         collection_name: string,
-        {shard_key, filter, exact = true, timeout}: Schemas['CountRequest'] & {timeout?: number} = {},
+        {
+            shard_key,
+            filter,
+            exact = true,
+            timeout,
+            consistency,
+        }: Schemas['CountRequest'] & {timeout?: number; consistency?: Schemas['ReadConsistency']} = {},
     ): Promise<Schemas['CountResult']> {
         const response = await this._openApiClient.countPoints({
             collection_name,
@@ -237,6 +244,7 @@ export class QdrantClient {
             filter,
             exact,
             timeout,
+            consistency,
         });
         return response.data.result ?? noResultError();
     }
