@@ -1,6 +1,8 @@
 import {test, expect} from 'vitest';
 import {QdrantClient} from '../../src/qdrant-client.js';
 import {QdrantClientConfigError} from '../../src/errors.js';
+import {createDispatcher} from '../../src/dispatcher.js';
+
 
 test('QdrantClient()', () => {
     let client = new QdrantClient();
@@ -50,4 +52,21 @@ test('QdrantClient()', () => {
     expect(() => new QdrantClient({url: 'http://localhost:6333/origin', prefix: 'custom'})).toThrow(
         QdrantClientConfigError,
     );
+});
+
+test('QdrantClient() with custom tls options', () => {
+    const tls = {
+        ca: '-----BEGIN CERTIFICATE-----\ntest\n-----END CERTIFICATE-----',
+        cert: '-----BEGIN CERTIFICATE-----\ncert\n-----END CERTIFICATE-----',
+        key: '-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----',
+        rejectUnauthorized: true,
+    };
+    const client = new QdrantClient({
+        url: 'https://localhost:6333',
+        tls,
+        checkCompatibility: false,
+    });
+    // @ts-expect-error ts(2341)
+    expect(client._restUri).toBe('https://localhost:6333');
+    expect(createDispatcher(10, tls)).toBeDefined();
 });
