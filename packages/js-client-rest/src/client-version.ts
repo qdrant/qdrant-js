@@ -1,4 +1,4 @@
-export const PACKAGE_VERSION = '1.21.0';
+export const PACKAGE_VERSION = '1.21.1';
 
 interface Version {
     major: number;

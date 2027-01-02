@@ -1,5 +1,13 @@
 # @qdrant/js-client-grpc
 
+## 1.21.1
+
+### Patch Changes
+
+- Rate-limited requests now surface `QdrantClientResourceExhaustedError`, with `retry_after` using the whole `retry-after` header instead of only its first digit
+- Aborting a request through its own `signal` now works when a client timeout is set
+- Updated `@bufbuild/protobuf` to 2.17 and `@connectrpc/connect`, `@connectrpc/connect-node` to 2.4
+
 ## 1.21.0
 
 ### Minor Changes
